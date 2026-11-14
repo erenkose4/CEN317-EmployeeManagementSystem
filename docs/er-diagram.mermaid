@@ -1,0 +1,165 @@
+erDiagram
+    DEPARTMENTS ||--o{ EMPLOYEES : "employs (employees.department_id)"
+    DEPARTMENTS |o--o| EMPLOYEES : "managed by (departments.manager_id)"
+    EMPLOYEES ||--o{ EMPLOYEE_ROLES : "has"
+    ROLES ||--o{ EMPLOYEE_ROLES : "assigned via"
+    EMPLOYEES ||--o{ LEAVE_REQUESTS : "requests (employee_id)"
+    EMPLOYEES |o--o{ LEAVE_REQUESTS : "manager review (manager_reviewer_id)"
+    EMPLOYEES |o--o{ LEAVE_REQUESTS : "HR review (hr_reviewer_id)"
+    EMPLOYEES ||--o{ PERFORMANCE_RECORDS : "is evaluated (employee_id)"
+    EMPLOYEES ||--o{ PERFORMANCE_RECORDS : "evaluates (reviewer_id)"
+
+    ROLES {
+        bigint id PK
+        varchar name UK "EMPLOYEE, DEPARTMENT_MANAGER, HR, SYSTEM_ADMIN"
+        varchar description
+    }
+
+    DEPARTMENTS {
+        bigint id PK
+        varchar code UK "A-Z 0-9 _ only"
+        varchar name UK
+        varchar description
+        bigint manager_id FK "UK, nullable, must belong to this department"
+    }
+
+    EMPLOYEES {
+        bigint auth_version
+        varchar phone
+        varchar bio
+        bigint id PK
+        varchar employee_number UK
+        varchar first_name
+        varchar last_name
+        varchar email UK "unique on lower(email)"
+        varchar password_hash "BCrypt or Argon2"
+        varchar job_title
+        bigint department_id FK "NOT NULL"
+        date hire_date
+        date termination_date "set only when TERMINATED"
+        varchar status "ACTIVE, SUSPENDED, TERMINATED"
+        numeric salary "NUMERIC(12,2) > 0"
+        int annual_leave_balance ">= 0, default 14"
+    }
+
+    EMPLOYEE_ROLES {
+        bigint employee_id PK, FK "ON DELETE CASCADE"
+        bigint role_id PK, FK "ON DELETE RESTRICT"
+    }
+
+    LEAVE_REQUESTS {
+        bigint department_id FK "snapshot at submission"
+        bigint id PK
+        bigint employee_id FK "requester"
+        varchar leave_type "ANNUAL, SICK, UNPAID, EXCUSE"
+        date start_date
+        date end_date ">= start_date"
+        int total_days "0 < days <= calendar days"
+        varchar reason
+        varchar status "DRAFT, PENDING_MANAGER_APPROVAL, PENDING_HR_APPROVAL, APPROVED, REJECTED, CANCELLED"
+        timestamptz submitted_at "required unless DRAFT"
+        bigint manager_reviewer_id FK "must differ from employee_id"
+        timestamptz manager_reviewed_at
+        varchar manager_comment
+        bigint hr_reviewer_id FK "must differ from employee_id"
+        timestamptz hr_reviewed_at
+        varchar hr_comment
+    }
+
+    PERFORMANCE_RECORDS {
+        bigint department_id FK "snapshot at creation"
+        varchar review_status "DRAFT or PUBLISHED"
+        varchar goals
+        bigint id PK
+        bigint employee_id FK "evaluated employee"
+        bigint reviewer_id FK "must differ from employee_id"
+        int period_year "2000-2100"
+        varchar period_type "Q1, Q2, Q3, Q4, ANNUAL"
+        int quality_score "1-5"
+        int productivity_score "1-5"
+        int teamwork_score "1-5"
+        int communication_score "1-5"
+        int initiative_score "1-5"
+        varchar comments
+    }
+
+    EMPLOYEES ||--o{ CAREER_HISTORY : "career changes"
+    DEPARTMENTS ||--o{ CAREER_HISTORY : "historical department"
+    EMPLOYEES ||--o{ SALARY_HISTORY : "dated salaries"
+    EMPLOYEES ||--o{ NOTIFICATIONS : "recipient"
+    EMPLOYEES |o--o{ AUDIT_EVENTS : "actor"
+    EMPLOYEES ||--o{ LEAVE_GRANTS : "annual credits"
+    EMPLOYEES ||--o{ REVIEW_CYCLES : "opened by HR"
+    EMPLOYEES ||--o{ COMPANY_HOLIDAYS : "configured by HR"
+    CAREER_HISTORY {
+        bigint id PK
+        bigint employee_id FK
+        bigint department_id FK
+        varchar job_title
+        date effective_date
+        varchar reason
+        bigint actor_id FK
+    }
+    SALARY_HISTORY {
+        bigint id PK
+        bigint employee_id FK
+        decimal amount
+        date effective_date
+        varchar reason
+        bigint actor_id FK
+    }
+    NOTIFICATIONS {
+        bigint id PK
+        bigint employee_id FK
+        varchar title
+        varchar body
+        timestamp read_at
+    }
+    AUDIT_EVENTS {
+        bigint id PK
+        bigint actor_id FK
+        varchar category
+        varchar action
+        bigint subject_id
+        varchar description
+        timestamp created_at
+    }
+    LEAVE_GRANTS {
+        bigint id PK
+        bigint employee_id FK
+        int grant_year "unique with employee_id"
+        int days
+        varchar reason
+        bigint actor_id FK
+    }
+    REVIEW_CYCLES {
+        bigint id PK
+        int period_year "unique with period_type"
+        varchar period_type
+        date due_date
+        varchar status "OPEN or CLOSED"
+        bigint actor_id FK
+    }
+    COMPANY_HOLIDAYS {
+        date day PK
+        varchar name
+        bigint actor_id FK
+    }
+    EMPLOYEES ||--o{ LEAVE_BALANCE_ENTRIES : has
+    EMPLOYEES o|--o{ LEAVE_BALANCE_ENTRIES : authorizes
+    REVIEW_CYCLES ||--o{ PERFORMANCE_RECORDS : contains
+    LEAVE_BALANCE_ENTRIES {
+        bigint id PK
+        bigint employee_id FK
+        integer delta
+        integer balance_after
+        varchar entry_type
+        varchar operation
+        bigint actor_id FK
+        varchar database_user
+        timestamp created_at
+    }
+    DATABASE_GUARD {
+        integer id PK
+        bigint revision
+    }

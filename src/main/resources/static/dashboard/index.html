@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EMS - Şirket İstatistikleri</title>
+  <link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="/app.css"><script src="/shell.js" defer></script></head>
+<body>
+  <header>
+    <h1>Şirket İstatistikleri <small id="scope"></small></h1>
+    <div class="meta" id="who"></div><nav><a href="/leaves.html">İzin yönetimi</a> · <button type="button" data-logout>Çıkış yap</button></nav>
+  </header>
+
+  <main>
+    <div id="notice" role="alert" hidden></div>
+
+    <div id="dashboard" class="grid" hidden>
+      <section class="card" id="performance-card">
+        <div class="card-header">
+          <h2>Departman bazlı ortalama performans</h2>
+          <div class="controls">
+            <select id="performance-year" aria-label="Yıl"></select>
+            <select id="performance-period" aria-label="Dönem">
+              <option value="ANNUAL">Yıllık</option>
+              <option value="Q1">1. çeyrek</option>
+              <option value="Q2">2. çeyrek</option>
+              <option value="Q3">3. çeyrek</option>
+              <option value="Q4">4. çeyrek</option>
+            </select>
+          </div>
+        </div>
+        <div id="performance-chart" class="chart"></div>
+        <div id="performance-status" class="status" role="status"></div>
+      </section>
+
+      <section class="card" id="headcount-card">
+        <div class="card-header"><h2>Departmanlara göre çalışan sayısı</h2></div>
+        <div id="headcount-chart" class="chart"></div>
+        <div id="headcount-status" class="status" role="status"></div>
+      </section>
+
+      <section class="card wide" id="leave-card">
+        <div class="card-header">
+          <h2>Aylık izin kullanım yoğunluğu (onaylı izinlerin iş günü)</h2>
+          <div class="controls"><select id="leave-year" aria-label="Yıl"></select></div>
+        </div>
+        <div id="leave-chart" class="chart"></div>
+        <div id="leave-status" class="status" role="status"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Yerel kopyalar: CDN yok (kimlik doğrulamalı sayfa, dış bağımlılık istemez). Sıra önemli. -->
+  <script src="vendor/echarts.min.js"></script>
+  <script src="charts.js"></script>
+  <script src="/auth.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

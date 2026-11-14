@@ -1,0 +1,21 @@
+# Geliştirme veritabanı:  docker compose up -d
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ems-postgres
+    environment:
+      POSTGRES_DB: ems
+      POSTGRES_USER: ems
+      POSTGRES_PASSWORD: ems_dev_password
+    ports:
+      - "127.0.0.1:${EMS_DB_PORT:-55432}:5432"
+    volumes:
+      - ems_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ems -d ems"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  ems_pgdata:
