@@ -1,0 +1,30 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.api.auth import router as auth_router
+from app.api.departments import router as departments_router
+from app.api.employees import router as employees_router
+
+app = FastAPI(
+    title=settings.PROJECT_NAME,
+    version="1.0.0",
+)
+
+# Frontend entegrasyonu için CORS ayarı
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Router'ları ekle
+app.include_router(auth_router)
+app.include_router(employees_router)
+app.include_router(departments_router)
+
+@app.get("/")
+def root():
+    return {"message": "Employee Management API aktif!", "docs": "/docs"}

@@ -8,6 +8,37 @@ Docker Desktop açıkken `baslat.command` dosyasına çift tıklayın. Giriş ad
 http://localhost:8080/login.html. Girişten sonra ortak çalışma alanı açılır.
 Kapatmak için başlatma penceresinde Ctrl+C veya `durdur.command` kullanın.
 
+## FastAPI API'si
+
+FastAPI servisi aynı PostgreSQL şemasını kullanır; Flyway migration'ları
+`src/main/resources/db/migration` altında tek kaynak olarak kalır. Veritabanını ve
+migration'ları hazırladıktan sonra FastAPI'yi `http://localhost:8000` üzerinde başlatabilirsiniz.
+FastAPI API'si mevcut Spring tabanlı web arayüzünün yerine geçmez; arayüz 8080'de çalışır.
+
+Windows PowerShell'den:
+
+```powershell
+Copy-Item .env.example .env
+# .env içindeki EMS_SECRET_KEY değerini rastgele bir değerle değiştirin.
+docker compose up -d db
+docker compose --profile migrate run --rm migrate
+bash scripts/database.sh configure
+docker compose --profile api up --build -d backend
+```
+
+`.env` içindeki `EMS_APP_DB_PASSWORD` değeri `scripts/database.sh configure` tarafından
+kullanılan yerel geliştirme parolasıyla aynı olmalıdır. Yeni veritabanına örnek kullanıcı
+eklemek için mevcut geliştirme seeder'ını bir kez çalıştırın:
+
+```powershell
+$env:DB_USERNAME = "ems_app"
+$env:DB_PASSWORD = "ems_app_dev_password"
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Seeder tamamlandıktan sonra Spring sürecini durdurabilir ve FastAPI'yi 8000 portunda
+kullanabilirsiniz. API dokümantasyonu `http://localhost:8000/docs` adresindedir.
+
 | Görev | E-posta | Geliştirme parolası |
 | --- | --- | --- |
 | Sistem admin | admin@ems.local | Dev12345! |
@@ -112,6 +143,7 @@ Geliştirme verisi yalnızca boş veritabanında üretilir. Mevcut verilerin üz
 - security: tek rol/izin matrisi, kaynak politikaları ve oturum yenileme filtresi.
 - web: doğrulanan girdiler, adlandırılmış yetki politikaları ve yanıtlar; entity/parola özeti dışarı verilmez.
 - resources/static: ortak shell, çalışma alanı, izin ekranı ve grafikler; ek frontend kurulumu gerekmez.
+- backend/app: mevcut PostgreSQL çalışan/departman/rol şemasına bağlanan FastAPI API'si.
 
 Temel domain işlemlerinde JPA; sayfalı yönetim sorguları, tarihçeler ve raporlarda parametreli JDBC
 kullanılır. İkisi aynı veri kaynağı ve Spring transaction yönetimi altında çalışır.
