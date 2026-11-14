@@ -16,6 +16,47 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - ems-shared
+
+  migrate:
+    image: flyway/flyway:11
+    profiles: ["migrate"]
+    command: ["migrate"]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/ems
+      FLYWAY_USER: ${MIGRATION_USERNAME:-ems}
+      FLYWAY_PASSWORD: ${MIGRATION_PASSWORD:-ems_dev_password}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+    volumes:
+      - ./src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - ems-shared
+
+  backend:
+    profiles: ["api"]
+    build:
+      context: ./backend
+    restart: on-failure
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://ems_app:${EMS_APP_DB_PASSWORD:-ems_app_dev_password}@db:5432/ems
+      SECRET_KEY: ${EMS_SECRET_KEY:?Set EMS_SECRET_KEY in .env}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - ems-shared
 
 volumes:
   ems_pgdata:
+
+networks:
+  ems-shared:
+    name: ems-shared

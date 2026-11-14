@@ -1,0 +1,343 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
+
+from app.audit import record_audit_event
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.security import hash_password
+from app.deps import (
+    get_current_user,
+    get_db,
+    require_admin,
+    require_hr,
+    require_hr_or_admin,
+)
+from app.models.department import Department
+from app.models.role import Role
+from app.models.user import User
+from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.schemas.user import UserOut
+
+router = APIRouter(prefix="/employees", tags=["employees"])
+
+
+def load_roles(db: Session, role_names: set[str]) -> list[Role]:
+    role_names.add("EMPLOYEE")
+    roles = db.query(Role).filter(Role.name.in_(role_names)).all()
+    if {role.name for role in roles} != role_names:
+        raise HTTPException(status_code=400, detail="Geçersiz rol")
+    return roles
+
+
+def validate_department(db: Session, department_id: int) -> Department:
+    department = db.query(Department).filter(Department.id == department_id).first()
+    if department is None:
+        raise HTTPException(status_code=400, detail="Geçersiz departman")
+    return department
+
+
+@router.get("/", response_model=list[UserOut])
+def list_employees(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_hr_or_admin),
+):
+    return (
+        db.query(User)
+        .options(joinedload(User.roles), joinedload(User.department))
+        .filter(User.status == "ACTIVE")
+        .order_by(User.id)
+        .all()
+    )
+
+
+@router.get("/{employee_id}", response_model=UserOut)
+def get_employee(
+    employee_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    employee = (
+        db.query(User)
+        .options(joinedload(User.roles), joinedload(User.department))
+        .filter(User.id == employee_id)
+        .first()
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+    if current_user.has_role("EMPLOYEE") and not current_user.has_role(
+        "HR", "SYSTEM_ADMIN", "DEPARTMENT_MANAGER"
+    ):
+        if current_user.id != employee.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Sadece kendi profilinizi görüntüleyebilirsiniz",
+            )
+    elif current_user.has_role("DEPARTMENT_MANAGER") and not current_user.has_role(
+        "HR", "SYSTEM_ADMIN"
+    ):
+        if current_user.department_id != employee.department_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Yalnızca kendi departmanınızdaki çalışanları görüntüleyebilirsiniz",
+            )
+    return employee
+
+
+@router.post("/", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_employee(
+    employee_data: EmployeeCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_hr),
+):
+    email = str(employee_data.email)
+    if db.query(User.id).filter(func.lower(User.email) == email.lower()).first():
+        raise HTTPException(status_code=409, detail="Bu e-posta adresi zaten kayıtlı")
+    validate_department(db, employee_data.department_id)
+
+    requested_roles = set(employee_data.role_names)
+    if requested_roles - {"EMPLOYEE"} and not current_user.has_role("SYSTEM_ADMIN"):
+        raise HTTPException(
+            status_code=403,
+            detail="Ek roller yalnızca Sistem Admini tarafından atanabilir",
+        )
+    roles = load_roles(db, requested_roles)
+    employee = User(
+        employee_number=employee_data.employee_number,
+        email=email,
+        password_hash=hash_password(employee_data.password),
+        first_name=employee_data.first_name,
+        last_name=employee_data.last_name,
+        job_title=employee_data.job_title,
+        department_id=employee_data.department_id,
+        hire_date=employee_data.hire_date,
+        salary=employee_data.salary,
+        annual_leave_balance=employee_data.annual_leave_balance,
+        phone=employee_data.phone,
+        bio=employee_data.bio,
+        roles=roles,
+    )
+    db.add(employee)
+    try:
+        db.flush()
+        db.execute(
+            text(
+                "INSERT INTO salary_history "
+                "(employee_id, amount, effective_date, reason, actor_id) "
+                "VALUES (:employee_id, :amount, :effective_date, :reason, :actor_id)"
+            ),
+            {
+                "employee_id": employee.id,
+                "amount": str(employee.salary),
+                "effective_date": employee.hire_date,
+                "reason": "İşe giriş ücreti",
+                "actor_id": current_user.id,
+            },
+        )
+        db.execute(
+            text(
+                "INSERT INTO career_history "
+                "(employee_id, department_id, job_title, effective_date, reason, actor_id) "
+                "VALUES (:employee_id, :department_id, :job_title, :effective_date, :reason, :actor_id)"
+            ),
+            {
+                "employee_id": employee.id,
+                "department_id": employee.department_id,
+                "job_title": employee.job_title,
+                "effective_date": employee.hire_date,
+                "reason": "İşe giriş kaydı",
+                "actor_id": current_user.id,
+            },
+        )
+        record_audit_event(
+            db,
+            actor_id=current_user.id,
+            category="EMPLOYEE",
+            action="CREATED",
+            subject_id=employee.id,
+            description="Çalışan kaydı oluşturuldu",
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Çalışan kaydı veritabanı kurallarıyla çakışıyor",
+        )
+    db.refresh(employee)
+    return employee
+
+
+@router.patch("/{employee_id}", response_model=UserOut)
+def update_employee(
+    employee_id: int,
+    employee_data: EmployeeUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_hr_or_admin),
+):
+    employee = (
+        db.query(User)
+        .options(joinedload(User.roles))
+        .filter(User.id == employee_id)
+        .first()
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+
+    updates = employee_data.model_dump(exclude_unset=True)
+    if current_user.has_role("SYSTEM_ADMIN") and not current_user.has_role("HR"):
+        if set(updates) - {"expected_version", "role_names", "password"}:
+            raise HTTPException(
+                status_code=403,
+                detail="Sistem Admini yalnızca rol ve parola yönetebilir",
+            )
+    expected_version = updates.pop("expected_version")
+    if employee.version != expected_version:
+        raise HTTPException(
+            status_code=409,
+            detail="Çalışan bilgileri değişmiş; güncel kaydı yeniden yükleyin",
+        )
+    reason = updates.pop("reason", None)
+    for field in ("email", "password", "first_name", "last_name", "job_title"):
+        if field in updates and updates[field] is None:
+            raise HTTPException(status_code=422, detail=f"{field} alanı null olamaz")
+    if "department_id" in updates and updates["department_id"] is None:
+        raise HTTPException(status_code=422, detail="department_id alanı null olamaz")
+    for field in ("phone", "bio", "role_names"):
+        if field in updates and updates[field] is None:
+            raise HTTPException(status_code=422, detail=f"{field} alanı null olamaz")
+    changes_career = any(
+        field in updates and getattr(employee, field) != updates[field]
+        for field in ("department_id", "job_title")
+    )
+    if changes_career and not reason:
+        raise HTTPException(
+            status_code=422,
+            detail="Departman veya pozisyon değişikliği için reason zorunludur",
+        )
+
+    if "email" in updates:
+        email = str(updates["email"])
+        existing = (
+            db.query(User.id)
+            .filter(func.lower(User.email) == email.lower(), User.id != employee_id)
+            .first()
+        )
+        if existing:
+            raise HTTPException(status_code=409, detail="Bu e-posta adresi zaten kayıtlı")
+        updates["email"] = email
+
+    if "department_id" in updates and updates["department_id"] is not None:
+        validate_department(db, updates["department_id"])
+        if updates["department_id"] != employee.department_id:
+            pending_leave = db.execute(
+                text(
+                    "SELECT 1 FROM leave_requests "
+                    "WHERE employee_id = :employee_id AND ("
+                    "status IN ('PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL') "
+                    "OR (status = 'APPROVED' AND end_date >= CURRENT_DATE)) "
+                    "LIMIT 1"
+                ),
+                {"employee_id": employee.id},
+            ).first()
+            if pending_leave:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Bekleyen veya gelecekte onaylanmış izin varken departman değiştirilemez",
+                )
+    if "role_names" in updates and updates["role_names"] is not None:
+        requested_roles = set(updates["role_names"])
+        if not current_user.has_role("SYSTEM_ADMIN"):
+            raise HTTPException(
+                status_code=403,
+                detail="Roller yalnızca Sistem Admini tarafından değiştirilebilir",
+            )
+        employee.roles = load_roles(db, set(updates.pop("role_names")))
+        employee.auth_version += 1
+    if "password" in updates:
+        if not current_user.has_role("SYSTEM_ADMIN"):
+            raise HTTPException(
+                status_code=403,
+                detail="Parola yalnızca Sistem Admini tarafından yenilenebilir",
+            )
+        employee.password_hash = hash_password(updates.pop("password"))
+        employee.auth_version += 1
+
+    for field, value in updates.items():
+        setattr(employee, field, value)
+    try:
+        db.flush()
+        if changes_career:
+            db.execute(
+                text(
+                    "INSERT INTO career_history "
+                    "(employee_id, department_id, job_title, effective_date, reason, actor_id) "
+                    "VALUES (:employee_id, :department_id, :job_title, CURRENT_DATE, :reason, :actor_id)"
+                ),
+                {
+                    "employee_id": employee.id,
+                    "department_id": employee.department_id,
+                    "job_title": employee.job_title,
+                    "reason": reason,
+                    "actor_id": current_user.id,
+                },
+            )
+        record_audit_event(
+            db,
+            actor_id=current_user.id,
+            category="EMPLOYEE",
+            action="UPDATED",
+            subject_id=employee.id,
+            description="Çalışan kaydı güncellendi",
+        )
+        db.commit()
+    except StaleDataError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Çalışan bilgileri eşzamanlı olarak değiştirildi; güncel kaydı yeniden yükleyin",
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Çalışan güncellemesi veritabanı kurallarıyla çakışıyor",
+        )
+    db.refresh(employee)
+    return employee
+
+
+@router.delete("/{employee_id}", status_code=status.HTTP_204_NO_CONTENT)
+def deactivate_employee(
+    employee_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    employee = db.query(User).filter(User.id == employee_id).first()
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+    employee.status = "SUSPENDED"
+    employee.auth_version += 1
+    try:
+        record_audit_event(
+            db,
+            actor_id=current_user.id,
+            category="EMPLOYEE",
+            action="SUSPENDED",
+            subject_id=employee.id,
+            description="Çalışan hesabı askıya alındı",
+        )
+        db.commit()
+    except StaleDataError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Çalışan bilgileri eşzamanlı olarak değiştirildi",
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Çalışan, veritabanı bütünlük kuralları nedeniyle askıya alınamadı",
+        )
