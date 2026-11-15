@@ -75,7 +75,7 @@ case "${1:-help}" in
  test)
   archive="$(backup "$ROOT_DIR/backups")"; target="ems_test_$(date +%Y%m%d_%H%M%S)_$$"
   restore "$archive" "$target"
-  owner_psql "$target" < "$ROOT_DIR/src/test/database/integrity.sql"
+  owner_psql "$target" < "$ROOT_DIR/database/tests/integrity.sql"
   POSTGRES_DB="$target" "$0" check
   echo "Test veritabanı inceleme için korundu: $target"
   ;;

@@ -1,7 +1,0 @@
-{
-  "name": "ems-dashboard-tests",
-  "private": true,
-  "description": "Dashboard (static/dashboard) için Node testleri: npm install && npm test",
-  "scripts": { "test": "node --test" },
-  "devDependencies": { "echarts": "^6.1.0", "jsdom": "^30.1.1" }
-}

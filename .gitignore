@@ -3,8 +3,9 @@ target/
 *.iml
 .vscode/
 .DS_Store
-src/test/js/node_modules/
-src/test/js/package-lock.json
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
 # Local database backups and credentials
 backups/
