@@ -46,8 +46,10 @@ python -m uvicorn app.main:app --reload
 - JWT ile giriş/çıkış ve oturum açmış kullanıcı bilgisi (`/auth`).
 - Çalışan ve departman uçları (`/employees`, `/departments`).
 - İzin taslağı, gönderme, iptal ve yönetici/İK karar akışı (`/api/me/leave-requests`, `/api/leave-requests`).
+- Rol bazlı özet (`GET /dashboard/summary`): çalışan kendi bekleyen izinlerini ve bakiyesini, yönetici yönettiği departmandaki bekleyen onayları, İK/Admin şirket özetini görür. Performans ortalaması yalnızca yayımlanmış değerlendirmelerden hesaplanır; beş adet 1–5 puanın ortalaması yüzdeye çevrilir ve kayıt yoksa `null` döner.
+- İK/Admin için departman izin sayıları (`GET /dashboard/dept-leave-stats`) ve başvuru ayına göre yıllık/aylık trend (`GET /dashboard/monthly-trend`). Taslak ve iptal edilmiş izinler istatistiklere dahil edilmez.
 
-Maaş/geçmiş yönetimi, performans, raporlama/dışa aktarma, hesap yönetimi, takvim ve bildirim işlevleri FastAPI'ye henüz eklenmemiştir.
+Maaş/geçmiş görüntüleme API'leri, performans yönetimi, raporlama/dışa aktarma, hesap yönetimi, takvim ve bildirim işlevleri FastAPI'ye henüz eklenmemiştir.
 
 Boş veritabanı için örnek çalışan veya ilk admin hesabı otomatik oluşturulmaz; API kullanmadan önce başlangıç hesabı ekip tarafından güvenli biçimde oluşturulmalıdır.
 

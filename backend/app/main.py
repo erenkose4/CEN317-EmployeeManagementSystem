@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.api.auth import router as auth_router
+from app.api.dashboard import router as dashboard_router
 from app.api.departments import router as departments_router
 from app.api.employees import router as employees_router
 from app.api.leave_requests import router as leave_requests_router
@@ -23,6 +24,7 @@ app.add_middleware(
 
 # Router'ları ekle
 app.include_router(auth_router)
+app.include_router(dashboard_router)
 app.include_router(employees_router)
 app.include_router(departments_router)
 app.include_router(leave_requests_router)
