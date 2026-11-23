@@ -25,16 +25,6 @@ def dashboard_api():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                "CREATE TABLE performance_records ("
-                "employee_id INTEGER, department_id INTEGER, "
-                "quality_score INTEGER, productivity_score INTEGER, "
-                "teamwork_score INTEGER, communication_score INTEGER, "
-                "initiative_score INTEGER, review_status TEXT)"
-            )
-        )
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     db = session_factory()
 
@@ -117,17 +107,19 @@ def dashboard_api():
     db.execute(
         text(
             "INSERT INTO performance_records "
-            "(employee_id, department_id, quality_score, productivity_score, "
+            "(employee_id, reviewer_id, department_id, period_year, period_type, "
+            "quality_score, productivity_score, "
             "teamwork_score, communication_score, initiative_score, review_status) "
-            "VALUES (:employee_id, :department_id, 5, 4, 3, 2, 1, 'PUBLISHED'), "
-            "(:other_employee_id, :other_department_id, 5, 5, 5, 5, 5, 'PUBLISHED'), "
-            "(:employee_id, :department_id, 1, 1, 1, 1, 1, 'DRAFT')"
+            "VALUES (:employee_id, :reviewer_id, :department_id, 2025, 'Q1', 5, 4, 3, 2, 1, 'PUBLISHED'), "
+            "(:other_employee_id, :reviewer_id, :other_department_id, 2025, 'Q1', 5, 5, 5, 5, 5, 'PUBLISHED'), "
+            "(:employee_id, :reviewer_id, :department_id, 2025, 'Q2', 1, 1, 1, 1, 1, 'DRAFT')"
         ),
         {
             "employee_id": employee.id,
             "department_id": department.id,
             "other_employee_id": other_employee.id,
             "other_department_id": other_department.id,
+            "reviewer_id": admin.id,
         },
     )
 

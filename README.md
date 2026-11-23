@@ -48,8 +48,9 @@ python -m uvicorn app.main:app --reload
 - İzin taslağı, gönderme, iptal ve yönetici/İK karar akışı (`/api/me/leave-requests`, `/api/leave-requests`).
 - Rol bazlı özet (`GET /dashboard/summary`): çalışan kendi bekleyen izinlerini ve bakiyesini, yönetici yönettiği departmandaki bekleyen onayları, İK/Admin şirket özetini görür. Performans ortalaması yalnızca yayımlanmış değerlendirmelerden hesaplanır; beş adet 1–5 puanın ortalaması yüzdeye çevrilir ve kayıt yoksa `null` döner.
 - İK/Admin için departman izin sayıları (`GET /dashboard/dept-leave-stats`) ve başvuru ayına göre yıllık/aylık trend (`GET /dashboard/monthly-trend`). Taslak ve iptal edilmiş izinler istatistiklere dahil edilmez.
+- Performans API'leri: dönemleri `GET/POST /performance/cycles` ile listele/oluştur, `POST /performance/cycles/{id}/close` ile kapat; `POST /performance` ile taslak oluştur, `PATCH /performance/records/{id}` ile güncelle, `POST /performance/records/{id}/publish` ile yayımla. Geçmiş `GET /performance/employees/{id}`, tek kayıt `GET /performance/records/{id}` üzerinden alınır. Dönem yönetimi İK/Admin'e, değerlendirme ise yöneticiye kendi departmanında ve İK/Admin'e tüm çalışanlar için açıktır. Çalışan yalnızca yayımlanmış kendi geçmişini görür. Puanlar 1–5 arasındadır; dönem ve yayımlanmış kayıt kuralları veritabanında da korunur.
 
-Maaş/geçmiş görüntüleme API'leri, performans yönetimi, raporlama/dışa aktarma, hesap yönetimi, takvim ve bildirim işlevleri FastAPI'ye henüz eklenmemiştir.
+Maaş/kariyer geçmişi görüntüleme API'leri, raporlama/dışa aktarma, hesap yönetimi, takvim ve bildirim işlevleri FastAPI'ye henüz eklenmemiştir.
 
 Boş veritabanı için örnek çalışan veya ilk admin hesabı otomatik oluşturulmaz; API kullanmadan önce başlangıç hesabı ekip tarafından güvenli biçimde oluşturulmalıdır.
 
