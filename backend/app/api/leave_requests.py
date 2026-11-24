@@ -10,6 +10,8 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.audit import record_audit_event
 from app.deps import get_current_user, get_db, require_hr_or_admin
 from app.models.department import Department
+from app.models.history import SalaryHistory
+from app.models.notification import Notification
 from app.models.leave_request import LeaveRequest
 from app.models.user import User
 from app.schemas.leave import LeaveDecisionInput, LeaveDraftCreate, LeaveRequestOut
@@ -116,6 +118,21 @@ def _record_change(db: Session, actor_id: int, request: LeaveRequest, action: st
     )
 
 
+def _create_notification(
+    db: Session,
+    employee_id: int,
+    title: str,
+    body: str,
+) -> None:
+    """Create a notification for an employee. Added to db session; committed with transaction."""
+    notification = Notification(
+        employee_id=employee_id,
+        title=title,
+        body=body,
+    )
+    db.add(notification)
+
+
 def _set_operation(db: Session, actor_id: int, operation: str) -> None:
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         db.execute(
@@ -200,6 +217,17 @@ def create_draft(
     db.add(request)
     db.flush()
     _record_change(db, current_user.id, request, "DRAFT_CREATED")
+
+    # Notify department manager about new draft
+    manager = _manager_for(db, current_user.department_id)
+    if manager is not None:
+        _create_notification(
+            db,
+            employee_id=manager.id,
+            title="Yeni izin talebi oluşturuldu",
+            body=f"{current_user.full_name} tarafından {body.leave_type} için izin talep oluşturuldu. Onay bekliyor.",
+        )
+
     return _serialize_after_commit(db, request)
 
 
@@ -257,8 +285,23 @@ def submit(
     manager = _manager_for(db, request.department_id)
     if manager is not None and manager.id != request.employee_id:
         request.status = "PENDING_MANAGER_APPROVAL"
+        # Notify manager about pending request
+        _create_notification(
+            db,
+            employee_id=manager.id,
+            title="Yeni izin talebi onaya girildi",
+            body=f"{current_user.full_name} tarafından {request.leave_type} için izin talep onaya gönderildi. Talep ID: {request.id}",
+        )
     else:
         request.status = "PENDING_HR_APPROVAL"
+        # Notify HR about pending request (or employee if HR-only)
+        _create_notification(
+            db,
+            employee_id=request.employee_id,
+            title="Yeni izin talebi HR'ya gönderildi",
+            body=f"{current_user.full_name} tarafından {request.leave_type} için izin talep HR'ya gönderildi. Talep ID: {request.id}",
+        )
+
     if request.leave_type == "ANNUAL":
         if current_user.annual_leave_balance < request.total_days:
             raise HTTPException(status_code=409, detail="Yıllık izin bakiyesi yetersiz")
@@ -297,7 +340,7 @@ def _decide(
     _require_active(actor)
     request = _load_request(db, request_id)
     if request.employee_id == actor.id:
-        raise HTTPException(status_code=403, detail="Kendi izin talebinizi karara bağlayamazsınız")
+        raise HTTPException(status_code=403, detail="Kendi izin talevinizi karara bağlayamazsınız")
     if stage == "MANAGER":
         manager = _manager_for(db, request.department_id)
         if manager is None or manager.id != actor.id or not actor.has_role("DEPARTMENT_MANAGER"):
@@ -312,7 +355,7 @@ def _decide(
         if not actor.has_role("HR"):
             raise HTTPException(status_code=403, detail="İK yetkisi gereklidir")
         if request.status != "PENDING_HR_APPROVAL":
-            raise HTTPException(status_code=409, detail="Talep İK kararı beklemiyor")
+            raise HTTPException(status_code=409, detail="Talep İK karısı beklemiyor")
         next_status = "APPROVED" if body.decision == "APPROVE" else "REJECTED"
         request.hr_reviewer_id = actor.id
         request.hr_reviewed_at = datetime.now(ZoneInfo("Europe/Istanbul"))
@@ -330,6 +373,45 @@ def _decide(
             owner.annual_leave_balance += request.total_days
     action = f"{stage}_{body.decision}"
     _record_change(db, actor.id, request, action)
+
+    # Create notifications based on decision stage and outcome
+    if stage == "MANAGER":
+        if body.decision == "APPROVE":
+            # Notify HR that manager approved
+            hr = db.query(User).filter(User.has_role("HR")).first()
+            if hr is not None:
+                _create_notification(
+                    db,
+                    employee_id=hr.id,
+                    title="Departman yöneticisi onayı",
+                    body=f"{request.employee.full_name} için {request.leave_type} izni yönetici tarafından onaylandı. Talep ID: {request.id}, sonraki aşama: HR kararı.",
+                )
+        else:
+            # REJECTED by manager - notify employee
+            _create_notification(
+                db,
+                employee_id=request.employee_id,
+                title="İzin talebi reddedildi",
+                body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz reddedildi. Neden: {request.manager_comment or 'Gerekçe belirlendi'}. Talep ID: {request.id}",
+            )
+    else:  # stage == "HR"
+        if body.decision == "APPROVE":
+            # APPROVED by HR - notify employee
+            _create_notification(
+                db,
+                employee_id=request.employee_id,
+                title="İzin talebi onaylandı",
+                body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz onaylandı. Başlangıç tarihi: {request.start_date}, bitiş tarihi: {request.end_date}. Toplam gün: {request.total_days}.",
+            )
+        else:
+            # REJECTED by HR - notify employee
+            _create_notification(
+                db,
+                employee_id=request.employee_id,
+                title="İzin talebi reddedildi",
+                body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz reddedildi. Neden: {request.hr_comment or 'Gerekçe belirlendi'}. Talep ID: {request.id}, bakiye geri yüklendi.",
+            )
+
     return _serialize_after_commit(db, request)
 
 
