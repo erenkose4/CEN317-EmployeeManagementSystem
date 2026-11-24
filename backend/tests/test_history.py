@@ -1,0 +1,353 @@
+import os
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+os.environ.setdefault("SECRET_KEY", "test-only-secret")
+
+from app.database import Base
+from app.deps import get_current_user, get_db
+from app.main import app
+from app.models import Department, Role, User
+from app.schemas.history import SalaryHistoryItem, CareerHistoryItem
+
+
+@pytest.fixture
+def history_api():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    db = session_factory()
+
+    roles = {
+        name: Role(name=name, description=name)
+        for name in ("EMPLOYEE", "DEPARTMENT_MANAGER", "HR", "SYSTEM_ADMIN")
+    }
+    db.add_all(roles.values())
+    db.flush()
+
+    department = Department(code="ENG", name="Engineering")
+    other_department = Department(code="OPS", name="Operations")
+    db.add_all([department, other_department])
+    db.flush()
+
+    manager = User(
+        employee_number="M001",
+        first_name="Morgan",
+        last_name="Manager",
+        email="manager@example.com",
+        password_hash="not-used",
+        job_title="Manager",
+        department_id=department.id,
+        hire_date=date(2020, 1, 1),
+        salary=1000,
+        roles=[roles["EMPLOYEE"], roles["DEPARTMENT_MANAGER"]],
+    )
+    employee = User(
+        employee_number="E001",
+        first_name="Ada",
+        last_name="Employee",
+        email="ada@example.com",
+        password_hash="not-used",
+        job_title="Engineer",
+        department_id=department.id,
+        hire_date=date(2020, 1, 1),
+        salary=1000,
+        roles=[roles["EMPLOYEE"]],
+    )
+    other_employee = User(
+        employee_number="E002",
+        first_name="Ollie",
+        last_name="Other",
+        email="other@example.com",
+        password_hash="not-used",
+        job_title="Operator",
+        department_id=other_department.id,
+        hire_date=date(2020, 1, 1),
+        salary=2000,
+        roles=[roles["EMPLOYEE"]],
+    )
+    hr = User(
+        employee_number="H001",
+        first_name="Holly",
+        last_name="HR",
+        email="hr@example.com",
+        password_hash="not-used",
+        job_title="HR",
+        department_id=department.id,
+        hire_date=date(2020, 1, 1),
+        salary=3000,
+        roles=[roles["HR"]],
+    )
+    other_manager = User(
+        employee_number="M002",
+        first_name="Other",
+        last_name="Manager",
+        email="other_mgr@example.com",
+        password_hash="not-used",
+        job_title="Manager",
+        department_id=other_department.id,
+        hire_date=date(2020, 1, 1),
+        salary=2500,
+        roles=[roles["DEPARTMENT_MANAGER"]],
+    )
+    admin = User(
+        employee_number="A001",
+        first_name="Alex",
+        last_name="Admin",
+        email="admin@example.com",
+        password_hash="not-used",
+        job_title="Admin",
+        department_id=department.id,
+        hire_date=date(2020, 1, 1),
+        salary=5000,
+        roles=[roles["SYSTEM_ADMIN"]],
+    )
+    db.add_all([manager, employee, other_employee, hr, other_manager, admin])
+    db.flush()
+
+    # Assign manager to department
+    department.manager_id = manager.id
+
+    db.execute(
+        text(
+            "INSERT INTO salary_history "
+            "(employee_id, amount, effective_date, reason, actor_id) "
+            "VALUES (:employee_id, :amount, :effective_date, :reason, :actor_id)"
+        ),
+        {
+            "employee_id": employee.id,
+            "amount": "1000",
+            "effective_date": "2020-01-01",
+            "reason": "İşe giriş ücreti",
+            "actor_id": manager.id,
+        },
+    )
+    db.execute(
+        text(
+            "INSERT INTO salary_history "
+            "(employee_id, amount, effective_date, reason, actor_id) "
+            "VALUES (:employee_id, :amount, :effective_date, :reason, :actor_id)"
+        ),
+        {
+            "employee_id": other_employee.id,
+            "amount": "2000",
+            "effective_date": "2020-01-01",
+            "reason": "İşe giriş ücreti",
+            "actor_id": admin.id,
+        },
+    )
+    db.execute(
+        text(
+            "INSERT INTO salary_history "
+            "(employee_id, amount, effective_date, reason, actor_id) "
+            "VALUES (:employee_id, :amount, :effective_date, :reason, :actor_id)"
+        ),
+        {
+            "employee_id": other_manager.id,
+            "amount": "2500",
+            "effective_date": "2020-06-01",
+            "reason": "Yeni atama",
+            "actor_id": admin.id,
+        },
+    )
+    db.execute(
+        text(
+            "INSERT INTO career_history "
+            "(employee_id, department_id, job_title, effective_date, reason, actor_id) "
+            "VALUES (:employee_id, :department_id, :job_title, :effective_date, :reason, :actor_id)"
+        ),
+        {
+            "employee_id": employee.id,
+            "department_id": department.id,
+            "job_title": "Engineer",
+            "effective_date": "2020-01-01",
+            "reason": "İşe giriş kaydı",
+            "actor_id": manager.id,
+        },
+    )
+    db.execute(
+        text(
+            "INSERT INTO career_history "
+            "(employee_id, department_id, job_title, effective_date, reason, actor_id) "
+            "VALUES (:employee_id, :department_id, :job_title, :effective_date, :reason, :actor_id)"
+        ),
+        {
+            "employee_id": other_employee.id,
+            "department_id": department.id,
+            "job_title": "Engineer",
+            "effective_date": "2020-01-01",
+            "reason": "İşe giriş kaydı",
+            "actor_id": manager.id,
+        },
+    )
+    db.execute(
+        text(
+            "INSERT INTO career_history "
+            "(employee_id, department_id, job_title, effective_date, reason, actor_id) "
+            "VALUES (:employee_id, :department_id, :job_title, :effective_date, :reason, :actor_id)"
+        ),
+        {
+            "employee_id": other_manager.id,
+            "department_id": other_department.id,
+            "job_title": "Senior Developer",
+            "effective_date": "2020-06-01",
+            "reason": "Yeni atama",
+            "actor_id": admin.id,
+        },
+    )
+    db.commit()
+    actor = {"user": employee}
+
+    def override_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: actor["user"]
+    try:
+        with TestClient(app) as client:
+            yield client, actor, employee, manager, other_employee, other_manager, hr, admin, db
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def _assert_salary_history(response, expected_total, detail=None):
+    assert response.status_code == 200
+    data = response.json()
+    assert "items" in data
+    assert "total" in data
+    assert data["total"] == expected_total
+    if detail:
+        for item in data["items"]:
+            assert item["reason"] == detail
+
+
+def _assert_career_history(response, expected_total, detail=None):
+    assert response.status_code == 200
+    data = response.json()
+    assert "items" in data
+    assert "total" in data
+    assert data["total"] == expected_total
+    if detail:
+        for item in data["items"]:
+            assert item["reason"] == detail
+
+
+# ---- Salary History Tests ----
+
+def test_salary_history_hr_can_see_anyone(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = hr
+    response = client.get(f"/history/salary/{employee.id}")
+    _assert_salary_history(response, 1)
+
+    actor["user"] = admin
+    response = client.get(f"/history/salary/{other_employee.id}")
+    _assert_salary_history(response, 1)
+
+
+def test_salary_history_employee_no_access(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = employee
+    response = client.get(f"/history/salary/{employee.id}")
+    assert response.status_code == 403
+
+    response = client.get(f"/history/salary/{other_employee.id}")
+    assert response.status_code == 403
+
+
+def test_salary_history_manager_no_access(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = manager
+    response = client.get(f"/history/salary/{employee.id}")
+    assert response.status_code == 403
+
+    response = client.get(f"/history/salary/{other_employee.id}")
+    assert response.status_code == 403
+
+
+# ---- Career History Tests ----
+
+def test_career_history_employee_own(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = employee
+    response = client.get(f"/history/career/{employee.id}")
+    _assert_career_history(response, 1)
+    assert any(item["job_title"] == "Engineer" for item in response.json()["items"])
+
+
+def test_career_history_manager_department(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = manager
+    response = client.get(f"/history/career/{employee.id}")
+    _assert_career_history(response, 1)
+    assert any(item["job_title"] == "Engineer" for item in response.json()["items"])
+
+    # Manager cannot see employees in other department
+    actor["user"] = manager
+    response = client.get(f"/history/career/{other_employee.id}")
+    assert response.status_code == 403
+
+
+def test_career_history_manager_not_department_manager(history_api):
+    """DEPARTMENT_MANAGER who is not department.manager_id cannot access employees."""
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = other_manager
+    # other_manager is DEPARTMENT_MANAGER but not assigned as manager_id for OPS department
+    # Should not be able to access other_employee (in OPS department)
+    response = client.get(f"/history/career/{other_employee.id}")
+    assert response.status_code == 403
+
+    # other_manager cannot access employee either (different department)
+    response = client.get(f"/history/career/{employee.id}")
+    assert response.status_code == 403
+
+
+def test_career_history_hr_all(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = hr
+    response = client.get(f"/history/career/{employee.id}")
+    _assert_career_history(response, 1)
+
+    response = client.get(f"/history/career/{other_employee.id}")
+    _assert_career_history(response, 1)
+
+
+def test_career_history_admin_all(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = admin
+    response = client.get(f"/history/career/{employee.id}")
+    _assert_career_history(response, 1)
+
+    response = client.get(f"/history/career/{other_employee.id}")
+    _assert_career_history(response, 1)
+
+
+def test_career_history_employee_no_access(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = employee
+    response = client.get(f"/history/career/{other_employee.id}")
+    assert response.status_code == 403
+
+
+def test_career_history_nonexistent_employee(history_api):
+    client, actor, employee, manager, other_employee, other_manager, hr, admin, _db = history_api
+    actor["user"] = hr
+    response = client.get("/history/career/9999")
+    assert response.status_code == 404
+
+    actor["user"] = admin
+    response = client.get("/history/salary/9999")
+    assert response.status_code == 404

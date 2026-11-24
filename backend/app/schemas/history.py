@@ -1,0 +1,40 @@
+from datetime import date, datetime
+from decimal import Decimal
+from pydantic import BaseModel, Field
+
+
+class SalaryHistoryItem(BaseModel):
+    id: int
+    employee_id: int
+    amount: Decimal
+    effective_date: date
+    reason: str
+    actor_id: int | None = None
+    created_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
+
+
+class CareerHistoryItem(BaseModel):
+    id: int
+    employee_id: int
+    department_id: int
+    job_title: str
+    effective_date: date
+    reason: str
+    actor_id: int | None = None
+    created_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
+
+
+class SalaryHistoryList(BaseModel):
+    items: list[SalaryHistoryItem]
+    total: int
+
+
+class CareerHistoryList(BaseModel):
+    items: list[CareerHistoryItem]
+    total: int

@@ -50,7 +50,11 @@ python -m uvicorn app.main:app --reload
 - İK/Admin için departman izin sayıları (`GET /dashboard/dept-leave-stats`) ve başvuru ayına göre yıllık/aylık trend (`GET /dashboard/monthly-trend`). Taslak ve iptal edilmiş izinler istatistiklere dahil edilmez.
 - Performans API'leri: dönemleri `GET/POST /performance/cycles` ile listele/oluştur, `POST /performance/cycles/{id}/close` ile kapat; `POST /performance` ile taslak oluştur, `PATCH /performance/records/{id}` ile güncelle, `POST /performance/records/{id}/publish` ile yayımla. Geçmiş `GET /performance/employees/{id}`, tek kayıt `GET /performance/records/{id}` üzerinden alınır. Dönem yönetimi İK/Admin'e, değerlendirme ise yöneticiye kendi departmanında ve İK/Admin'e tüm çalışanlar için açıktır. Çalışan yalnızca yayımlanmış kendi geçmişini görür. Puanlar 1–5 arasındadır; dönem ve yayımlanmış kayıt kuralları veritabanında da korunur.
 
-Maaş/kariyer geçmişi görüntüleme API'leri, raporlama/dışa aktarma, hesap yönetimi, takvim ve bildirim işlevleri FastAPI'ye henüz eklenmemiştir.
+- Performans API'leri: dönemleri `GET/POST /performance/cycles` ile listele/oluştur, `POST /performance/cycles/{id}/close` ile kapat; `POST /performance` ile taslak oluştur, `PATCH /performance/records/{id}` ile güncelle, `POST /performance/records/{id}/publish` ile yayımla. Geçmiş `GET /performance/employees/{id}`, tek kayıt `GET /performance/records/{id}` üzerinden alınır. Dönem yönetimi İK/Admin'e, değerlendirme ise yöneticiye kendi departmanında ve İK/Admin'e tüm çalışanlar için açıktır. Çalışan yalnızca yayımlanmış kendi geçmişini görür. Puanlar 1–5 arasındadır; dönem ve yayımlanmış kayıt kuralları veritabanında da korunur.
+
+- **Maaş geçmişi** `GET /history/salary/{employee_id}`: Sadece HR ve SYSTEM_ADMIN yetkili çalışanlar görüntüleyebilir.
+
+- **Kariyer geçmişi** `GET /history/career/{employee_id}`: Çalışan kendi geçmişini, DEPARTMENT_MANAGER kendi departmanındaki çalışanları, HR ve SYSTEM_ADMIN tüm çalışanları görebilir.
 
 Boş veritabanı için örnek çalışan veya ilk admin hesabı otomatik oluşturulmaz; API kullanmadan önce başlangıç hesabı ekip tarafından güvenli biçimde oluşturulmalıdır.
 
