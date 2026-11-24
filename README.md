@@ -56,6 +56,9 @@ python -m uvicorn app.main:app --reload
 
 - **Kariyer geçmişi** `GET /history/career/{employee_id}`: Çalışan kendi geçmişini, DEPARTMENT_MANAGER kendi departmanındaki çalışanları, HR ve SYSTEM_ADMIN tüm çalışanları görebilir.
 
+- **Bildirim API'leri** `GET /notifications/me`: Giriş yapan kullanıcının bildirimlerini (okunmamışlar önce, yeni en çok) listeler.
+  `PATCH /notifications/{id}/read`: Kullanıcının kendi bildirimini okunmuş olarak işaretler; başka kullanıcının bildirimi için 404 döner.
+
 Boş veritabanı için örnek çalışan veya ilk admin hesabı otomatik oluşturulmaz; API kullanmadan önce başlangıç hesabı ekip tarafından güvenli biçimde oluşturulmalıdır.
 
 ## Veritabanı yönetimi

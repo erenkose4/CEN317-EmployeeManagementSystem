@@ -3,6 +3,7 @@ from app.models.department import Department
 from app.models.user import User
 from app.models.history import AuditEvent, CareerHistory, SalaryHistory
 from app.models.leave_request import LeaveRequest
+from app.models.notification import Notification
 from app.models.performance import PerformanceRecord, ReviewCycle
 
 __all__ = [
@@ -15,4 +16,5 @@ __all__ = [
     "LeaveRequest",
     "PerformanceRecord",
     "ReviewCycle",
+    "Notification",
 ]

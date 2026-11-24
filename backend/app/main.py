@@ -7,6 +7,7 @@ from app.api.dashboard import router as dashboard_router
 from app.api.departments import router as departments_router
 from app.api.employees import router as employees_router
 from app.api.leave_requests import router as leave_requests_router
+from app.api.notification import router as notification_router
 from app.api.performance import router as performance_router
 from app.api.history import router as history_router
 
@@ -30,6 +31,7 @@ app.include_router(dashboard_router)
 app.include_router(employees_router)
 app.include_router(departments_router)
 app.include_router(leave_requests_router)
+app.include_router(notification_router)
 app.include_router(performance_router)
 app.include_router(history_router)
 
