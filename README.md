@@ -58,6 +58,8 @@ python -m uvicorn app.main:app --reload
 
 - **Bildirim API'leri** `GET /notifications/me`: Giriş yapan kullanıcının bildirimlerini (okunmamışlar önce, yeni en çok) listeler.
   `PATCH /notifications/{id}/read`: Kullanıcının kendi bildirimini okunmuş olarak işaretler; başka kullanıcının bildirimi için 404 döner.
+- **Tatil API'leri** `GET /holidays/me`: Giriş yapmış kullanıcı tarih aralığına göre şirket tatilerini listeler.
+  `POST /holidays/`: Sadece HR ve SYSTEM_ADMIN yetkili çalışanlar yeni tatil ekleyebilir. Tarih ve ad doğrulaması yapılır; yinelenen tarihte 409 hata kodu döner. Tatil gün sayısı hesaplamalarına dahil edilir.
 
 Boş veritabanı için örnek çalışan veya ilk admin hesabı otomatik oluşturulmaz; API kullanmadan önce başlangıç hesabı ekip tarafından güvenli biçimde oluşturulmalıdır.
 
