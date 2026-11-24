@@ -14,6 +14,7 @@ from app.models.history import SalaryHistory
 from app.models.notification import Notification
 from app.models.leave_request import LeaveRequest
 from app.models.user import User
+from app.ledger import set_ledger_operation
 from app.schemas.leave import LeaveDecisionInput, LeaveDraftCreate, LeaveRequestOut
 
 router = APIRouter()
@@ -131,17 +132,6 @@ def _create_notification(
         body=body,
     )
     db.add(notification)
-
-
-def _set_operation(db: Session, actor_id: int, operation: str) -> None:
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(
-            text(
-                "SELECT set_config('ems.actor_id', :actor_id, true), "
-                "set_config('ems.operation', :operation, true)"
-            ),
-            {"actor_id": str(actor_id), "operation": operation},
-        )
 
 
 def _require_owner(actor: User, request: LeaveRequest) -> None:
@@ -280,7 +270,7 @@ def submit(
     _require_active(current_user)
     request = _load_request(db, request_id)
     _require_owner(current_user, request)
-    _set_operation(db, current_user.id, "SUBMIT_LEAVE")
+    set_ledger_operation(db, current_user.id, "SUBMIT_LEAVE")
 
     manager = _manager_for(db, request.department_id)
     if manager is not None and manager.id != request.employee_id:
@@ -322,7 +312,7 @@ def cancel(
     _require_owner(current_user, request)
     was_reserved = request.status in OCCUPYING_STATUSES
     _set_status(request, "CANCELLED")
-    _set_operation(db, current_user.id, "CANCEL_LEAVE")
+    set_ledger_operation(db, current_user.id, "CANCEL_LEAVE")
     if was_reserved and request.leave_type == "ANNUAL":
         current_user.annual_leave_balance += request.total_days
     _record_change(db, current_user.id, request, "CANCELLED")
@@ -367,7 +357,7 @@ def _decide(
     was_reserved = request.status in OCCUPYING_STATUSES
     _set_status(request, next_status)
     if was_reserved and next_status not in OCCUPYING_STATUSES and request.leave_type == "ANNUAL":
-        _set_operation(db, actor.id, f"{stage}_REJECT")
+        set_ledger_operation(db, actor.id, f"{stage}_REJECT")
         owner = db.query(User).filter(User.id == request.employee_id).first()
         if owner is not None:
             owner.annual_leave_balance += request.total_days

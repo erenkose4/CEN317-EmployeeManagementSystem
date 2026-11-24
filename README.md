@@ -60,8 +60,8 @@ python -m uvicorn app.main:app --reload
   `PATCH /notifications/{id}/read`: Kullanıcının kendi bildirimini okunmuş olarak işaretler; başka kullanıcının bildirimi için 404 döner.
 - **Tatil API'leri** `GET /holidays/me`: Giriş yapmış kullanıcı tarih aralığına göre şirket tatilerini listeler.
   `POST /holidays/`: Sadece HR ve SYSTEM_ADMIN yetkili çalışanlar yeni tatil ekleyebilir. Tarih ve ad doğrulaması yapılır; yinelenen tarihte 409 hata kodu döner. Tatil gün sayısı hesaplamalarına dahil edilir.
-
-Boş veritabanı için örnek çalışan veya ilk admin hesabı otomatik oluşturulmaz; API kullanmadan önce başlangıç hesabı ekip tarafından güvenli biçimde oluşturulmalıdır.
+- **Yıllık izin hakkı API'leri** `GET /leave-grants/my`: Giriş yapmış çalışanın kendi izin tanım geçmişini listeler.
+  `POST /leave-grants/`: Sadece HR ve SYSTEM_ADMIN yetkili çalışanlar aktif çalışanı yıl başına bir kez izin günü tanımlayabilir. Tanım gün sayısı çalışanın annual_leave_balance'e eklenir. Tekrar eden employee-year için 409 hata kodu döner. Rollback mekanizması ile hatalı işlemler geri alınır.
 
 ## Veritabanı yönetimi
 

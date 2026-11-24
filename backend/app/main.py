@@ -11,6 +11,7 @@ from app.api.notification import router as notification_router
 from app.api.performance import router as performance_router
 from app.api.history import router as history_router
 from app.api.holidays import router as holidays_router
+from app.api.leave_grants import router as leave_grants_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -36,6 +37,7 @@ app.include_router(notification_router)
 app.include_router(performance_router)
 app.include_router(history_router)
 app.include_router(holidays_router)
+app.include_router(leave_grants_router)
 
 @app.get("/")
 def root():
