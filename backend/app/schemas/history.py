@@ -38,3 +38,22 @@ class SalaryHistoryList(BaseModel):
 class CareerHistoryList(BaseModel):
     items: list[CareerHistoryItem]
     total: int
+
+
+class AuditEventItem(BaseModel):
+    id: int
+    actor_id: int | None
+    category: str
+    action: str
+    subject_id: int | None
+    description: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AuditEventList(BaseModel):
+    items: list[AuditEventItem]
+    total: int
+    limit: int
+    offset: int

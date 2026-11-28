@@ -13,7 +13,7 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret")
 from app.database import Base
 from app.deps import get_current_user, get_db
 from app.main import app
-from app.models import Department, Role, User
+from app.models import AuditEvent, Department, Role, User
 from app.schemas.history import SalaryHistoryItem, CareerHistoryItem
 
 
@@ -351,3 +351,51 @@ def test_career_history_nonexistent_employee(history_api):
     actor["user"] = admin
     response = client.get("/history/salary/9999")
     assert response.status_code == 404
+
+
+def test_audit_history_is_restricted_to_hr_and_admin(history_api):
+    client, actor, employee, manager, _, _, hr, admin, db = history_api
+    assert client.get("/history/audit").status_code == 403
+    actor["user"] = manager
+    assert client.get("/history/audit").status_code == 403
+    actor["user"] = hr
+    assert client.get("/history/audit").status_code == 200
+    actor["user"] = admin
+    assert client.get("/history/audit").status_code == 200
+
+
+def test_audit_history_filters_paginates_and_omits_sensitive_fields(history_api):
+    client, actor, employee, manager, _, _, hr, admin, db = history_api
+    db.add_all([
+        AuditEvent(actor_id=manager.id, category="EMPLOYEE", action="CREATED", subject_id=employee.id,
+                   description="Çalışan kaydı oluşturuldu"),
+        AuditEvent(actor_id=admin.id, category="AUTH", action="LOGIN", subject_id=admin.id,
+                   description="Kullanıcı oturum açtı"),
+        AuditEvent(actor_id=manager.id, category="EMPLOYEE", action="UPDATED", subject_id=employee.id,
+                   description="Çalışan kaydı güncellendi"),
+    ])
+    db.commit()
+    actor["user"] = hr
+
+    page = client.get("/history/audit?category=employee&subject_id=" + str(employee.id) + "&limit=1&offset=1")
+    assert page.status_code == 200
+    result = page.json()
+    assert result["total"] == 2
+    assert result["limit"] == 1 and result["offset"] == 1
+    assert result["items"][0]["action"] == "CREATED"
+    assert not {"password", "password_hash", "salary", "amount"}.intersection(result["items"][0])
+
+    filtered = client.get("/history/audit?category=AUTH&action=LOGIN&actor_id=" + str(admin.id))
+    assert filtered.json()["total"] == 1
+    empty = client.get("/history/audit?category=UNKNOWN")
+    assert empty.status_code == 200
+    assert empty.json()["items"] == [] and empty.json()["total"] == 0
+
+
+def test_audit_history_validates_filters_and_pagination(history_api):
+    client, actor, _, _, _, _, hr, _, _ = history_api
+    actor["user"] = hr
+    assert client.get("/history/audit?limit=0").status_code == 422
+    assert client.get("/history/audit?limit=101").status_code == 422
+    assert client.get("/history/audit?actor_id=0").status_code == 422
+    assert client.get("/history/audit?from_date=2025-02-01&to_date=2025-01-01").status_code == 422

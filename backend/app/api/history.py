@@ -1,20 +1,57 @@
-from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date, datetime, time, timedelta
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.deps import get_current_user, get_db
 from app.models.department import Department
-from app.models.history import SalaryHistory, CareerHistory
+from app.models.history import AuditEvent, SalaryHistory, CareerHistory
 from app.models.user import User
 from app.schemas.history import (
     SalaryHistoryItem,
     SalaryHistoryList,
     CareerHistoryItem,
     CareerHistoryList,
+    AuditEventList,
 )
+from app.deps import require_hr_or_admin
 
 router = APIRouter(prefix="/history", tags=["history"])
+
+
+@router.get("/audit", response_model=AuditEventList, summary="List audit events")
+def list_audit_events(
+    category: str | None = Query(default=None, min_length=1, max_length=30),
+    action: str | None = Query(default=None, min_length=1, max_length=80),
+    actor_id: int | None = Query(default=None, gt=0),
+    subject_id: int | None = Query(default=None, gt=0),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_hr_or_admin),
+) -> AuditEventList:
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must be on or before to_date")
+
+    query = db.query(AuditEvent)
+    if category is not None:
+        query = query.filter(AuditEvent.category == category.upper())
+    if action is not None:
+        query = query.filter(AuditEvent.action == action.upper())
+    if actor_id is not None:
+        query = query.filter(AuditEvent.actor_id == actor_id)
+    if subject_id is not None:
+        query = query.filter(AuditEvent.subject_id == subject_id)
+    if from_date is not None:
+        query = query.filter(AuditEvent.created_at >= datetime.combine(from_date, time.min))
+    if to_date is not None:
+        query = query.filter(AuditEvent.created_at < datetime.combine(to_date + timedelta(days=1), time.min))
+
+    total = query.count()
+    events = query.order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()).offset(offset).limit(limit).all()
+    return AuditEventList(items=events, total=total, limit=limit, offset=offset)
 
 
 def _can_view_salary(current_user: User, db: Session, employee_id: int) -> bool:
