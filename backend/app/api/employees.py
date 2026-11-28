@@ -52,6 +52,28 @@ def list_employees(
     )
 
 
+@router.get("/department", response_model=list[UserOut])
+def list_managed_department_employees(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.has_role("DEPARTMENT_MANAGER") or current_user.has_role("HR", "SYSTEM_ADMIN"):
+        raise HTTPException(status_code=403, detail="Bu uç yalnızca departman yöneticileri içindir")
+    manages_department = db.query(Department.id).filter(
+        Department.id == current_user.department_id,
+        Department.manager_id == current_user.id,
+    ).first()
+    if manages_department is None:
+        raise HTTPException(status_code=403, detail="Bu departmanın yöneticisi değilsiniz")
+    return (
+        db.query(User)
+        .options(joinedload(User.roles), joinedload(User.department))
+        .filter(User.department_id == current_user.department_id, User.status == "ACTIVE")
+        .order_by(User.id)
+        .all()
+    )
+
+
 @router.get("/{employee_id}", response_model=UserOut)
 def get_employee(
     employee_id: int,

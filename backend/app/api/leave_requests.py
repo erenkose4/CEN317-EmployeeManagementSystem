@@ -250,6 +250,32 @@ def list_all(
     return [_to_out(row) for row in rows]
 
 
+@router.get("/api/manager/leave-requests", response_model=list[LeaveRequestOut])
+def list_manager_queue(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not current_user.has_role("DEPARTMENT_MANAGER") or current_user.has_role("HR", "SYSTEM_ADMIN"):
+        raise HTTPException(status_code=403, detail="Bu uç yalnızca departman yöneticileri içindir")
+    department = db.query(Department).filter(
+        Department.id == current_user.department_id,
+        Department.manager_id == current_user.id,
+    ).first()
+    if department is None:
+        raise HTTPException(status_code=403, detail="Bu departmanın yöneticisi değilsiniz")
+    requests = (
+        db.query(LeaveRequest)
+        .options(joinedload(LeaveRequest.employee))
+        .filter(
+            LeaveRequest.department_id == department.id,
+            LeaveRequest.status == "PENDING_MANAGER_APPROVAL",
+        )
+        .order_by(LeaveRequest.id.desc())
+        .all()
+    )
+    return [_to_out(request) for request in requests]
+
+
 @router.get("/api/leave-requests/{request_id}", response_model=LeaveRequestOut)
 def get_one(
     request_id: int,

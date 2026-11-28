@@ -42,7 +42,7 @@ services:
       context: ./backend
     restart: on-failure
     ports:
-      - "8000:8000"
+      - "${EMS_API_PORT:-8000}:8000"
     environment:
       DATABASE_URL: postgresql+psycopg2://ems_app:${EMS_APP_DB_PASSWORD:-ems_app_dev_password}@db:5432/ems
       SECRET_KEY: ${EMS_SECRET_KEY:?Set EMS_SECRET_KEY in .env}

@@ -1,6 +1,4 @@
-import React from 'react';
-
-export default function Layout({ children, onLogout, activeTab, setActiveTab, currentUser }) {
+export default function Layout({ children, onLogout, currentUser }) {
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
       {/* Üst Navbar */}

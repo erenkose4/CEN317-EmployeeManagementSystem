@@ -1,154 +1,75 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
-export default function EmployeeModal({ isOpen, onClose, onAddEmployee }) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [department, setDepartment] = useState('Yazılım');
-  const [role, setRole] = useState('Personel');
-  const [performance, setPerformance] = useState(80);
-  const [leaveBalance, setLeaveBalance] = useState(15);
-
+export default function EmployeeModal({ isOpen, onClose, onAddEmployee, departments = [], isAdmin }) {
+  const [form, setForm] = useState({
+    employee_number: '', first_name: '', last_name: '', email: '', password: '',
+    job_title: '', department_id: '', hire_date: new Date().toISOString().slice(0, 10), salary: '',
+    annual_leave_balance: 14, role: 'EMPLOYEE',
+  });
+  const [saving, setSaving] = useState(false);
   if (!isOpen) return null;
+  const change = (event) => setForm({ ...form, [event.target.name]: event.target.value });
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!name || !email || !password) return;
-
-    const newEmp = {
-      id: Date.now(),
-      name,
-      email,
-      password,
-      department,
-      role,
-      performance: Number(performance),
-      leaveBalance: Number(leaveBalance),
-    };
-
-    onAddEmployee(newEmp);
-    setName('');
-    setEmail('');
-    setPassword('');
-    onClose();
+  const submit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const saved = await onAddEmployee({
+        employee_number: form.employee_number,
+        first_name: form.first_name,
+        last_name: form.last_name,
+        email: form.email,
+        password: form.password,
+        job_title: form.job_title,
+        department_id: Number(form.department_id),
+        hire_date: form.hire_date,
+        salary: Number(form.salary),
+        annual_leave_balance: Number(form.annual_leave_balance),
+        role_names: isAdmin && form.role !== 'EMPLOYEE' ? ['EMPLOYEE', form.role] : ['EMPLOYEE'],
+      });
+      if (saved === false) return;
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-xl shadow-lg max-w-md w-full p-6 border border-gray-200">
-        <div className="flex justify-between items-center mb-4 border-b pb-3">
-          <h3 className="text-lg font-bold text-gray-800">Yeni Personel Ekle</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 font-bold text-lg cursor-pointer">
-            ✕
-          </button>
-        </div>
+  const fields = [
+    ['employee_number', 'Personel numarası', 'text'], ['first_name', 'Ad', 'text'],
+    ['last_name', 'Soyad', 'text'], ['email', 'E-posta', 'email'], ['password', 'İlk şifre', 'password'],
+    ['job_title', 'Unvan', 'text'], ['hire_date', 'İşe giriş tarihi', 'date'], ['salary', 'Maaş', 'number'],
+    ['annual_leave_balance', 'Yıllık izin bakiyesi', 'number'],
+  ];
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Ad Soyad</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Örn: Caner Çalışkan"
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">E-posta Adresi</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="caner@sirket.com"
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Personel Şifresi</label>
-            <input
-              type="text"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Sisteme giriş şifresi belirleyin"
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Departman</label>
-              <select
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none bg-white"
-              >
-                <option value="Yazılım">Yazılım</option>
-                <option value="İnsan Kaynakları">İnsan Kaynakları</option>
-                <option value="Tasarım">Tasarım</option>
-                <option value="Yönetim">Yönetim</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Rol</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg outline-none bg-white"
-              >
-                <option value="Personel">Personel</option>
-                <option value="Yönetici">Yönetici</option>
-                <option value="İnsan Kaynakları">İnsan Kaynakları</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Performans (%)</label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={performance}
-                onChange={(e) => setPerformance(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Kalan İzin (Gün)</label>
-              <input
-                type="number"
-                min="0"
-                value={leaveBalance}
-                onChange={(e) => setLeaveBalance(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end space-x-3 pt-4 border-t">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg cursor-pointer"
-            >
-              İptal
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg cursor-pointer"
-            >
-              Kaydet
-            </button>
-          </div>
-        </form>
+  return <div className="fixed inset-0 z-50 bg-black/50 p-4 flex items-center justify-center overflow-y-auto">
+    <form onSubmit={submit} className="bg-white rounded-xl shadow-lg max-w-2xl w-full p-6 space-y-4 my-auto">
+      <div className="flex justify-between items-center border-b pb-3">
+        <h2 className="text-lg font-bold">Backend’e çalışan ekle</h2>
+        <button type="button" onClick={onClose} className="text-xl text-gray-500">×</button>
       </div>
-    </div>
-  );
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {fields.map(([name, label, type]) => <label key={name} className="text-sm font-medium text-gray-700">{label}
+          <input name={name} type={type} required min={type === 'number' ? '0' : undefined}
+            step={name === 'salary' ? '0.01' : undefined} minLength={name === 'password' ? 8 : undefined}
+            value={form[name]} onChange={change} className="mt-1 w-full px-3 py-2 border rounded-lg" />
+        </label>)}
+        <label className="text-sm font-medium text-gray-700">Departman
+          <select name="department_id" required value={form.department_id} onChange={change} className="mt-1 w-full px-3 py-2 border rounded-lg bg-white">
+            <option value="">Departman seçin</option>
+            {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+          </select>
+        </label>
+        {isAdmin && <label className="text-sm font-medium text-gray-700">Ek rol
+          <select name="role" value={form.role} onChange={change} className="mt-1 w-full px-3 py-2 border rounded-lg bg-white">
+            <option value="EMPLOYEE">Çalışan</option><option value="DEPARTMENT_MANAGER">Departman yöneticisi</option><option value="HR">İnsan Kaynakları</option>
+          </select>
+        </label>}
+      </div>
+      <p className="text-xs text-gray-500">Maaş, başlangıç kaydı olarak güvenli şekilde backend’e gönderilir.</p>
+      <div className="flex justify-end gap-3 border-t pt-4">
+        <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-gray-100">Vazgeç</button>
+        <button disabled={saving} className="px-4 py-2 rounded-lg bg-indigo-600 text-white disabled:opacity-60">{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+      </div>
+    </form>
+  </div>;
 }

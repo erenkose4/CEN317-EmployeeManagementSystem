@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
-export default function EmployeeList({ employees, onOpenModal, currentUser, onSelectEmployee }) {
+export default function EmployeeList({ employees, onOpenModal, currentUser, onSelectEmployee, canCreate }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('Tümü');
 
-  const isManagerOrHR = currentUser?.role === 'Yönetici' || currentUser?.role === 'İnsan Kaynakları';
+  const isManagerOrHR = canCreate ?? ['Yönetici', 'Departman Yöneticisi', 'İnsan Kaynakları', 'Sistem Admini'].includes(currentUser?.role);
+  const departments = [...new Set(employees.map((employee) => employee.department).filter(Boolean))];
 
   const filteredEmployees = employees.filter((emp) => {
     const matchesSearch = emp.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -28,10 +29,7 @@ export default function EmployeeList({ employees, onOpenModal, currentUser, onSe
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none bg-white"
           >
             <option value="Tümü">Tüm Departmanlar</option>
-            <option value="Yazılım">Yazılım</option>
-            <option value="İnsan Kaynakları">İnsan Kaynakları</option>
-            <option value="Tasarım">Tasarım</option>
-            <option value="Yönetim">Yönetim</option>
+            {departments.map((department) => <option key={department} value={department}>{department}</option>)}
           </select>
 
           <input
@@ -78,7 +76,7 @@ export default function EmployeeList({ employees, onOpenModal, currentUser, onSe
                   <td className="py-4 px-6 text-gray-600">{emp.department}</td>
                   <td className="py-4 px-6">
                     <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold ${
-                      emp.role === 'Yönetici' ? 'bg-purple-100 text-purple-700' :
+                      ['Yönetici', 'Departman Yöneticisi', 'Sistem Admini'].includes(emp.role) ? 'bg-purple-100 text-purple-700' :
                       emp.role === 'İnsan Kaynakları' ? 'bg-blue-100 text-blue-700' :
                       'bg-green-100 text-green-700'
                     }`}>
@@ -90,10 +88,10 @@ export default function EmployeeList({ employees, onOpenModal, currentUser, onSe
                       <div className="w-16 bg-gray-200 rounded-full h-2 overflow-hidden">
                         <div 
                           className="bg-indigo-600 h-full rounded-full" 
-                          style={{ width: `${emp.performance}%` }}
+                          style={{ width: `${emp.performance ?? 0}%` }}
                         ></div>
                       </div>
-                      <span className="text-xs font-semibold text-gray-700">%{emp.performance}</span>
+                        <span className="text-xs font-semibold text-gray-700">{emp.performance == null ? '—' : `%${emp.performance}`}</span>
                     </div>
                   </td>
                   <td className="py-4 px-6 text-gray-600 font-medium">{emp.leaveBalance} gün</td>

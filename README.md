@@ -9,7 +9,9 @@ CEN317 Engineering Design · Python · FastAPI · PostgreSQL
 - `database/tests`: Veritabanı bütünlük/regresyon testi.
 
 Uygulama backend'i Python/FastAPI'dir. Migration'lar Flyway tarafından uygulanır; Java/Spring uygulaması bu çalışma akışının parçası değildir.
-Bu depo backend ve database bileşenlerini içerir; frontend ayrı geliştirilir.
+Frontend React/Vite uygulaması `frontend` altındadır. Giriş, çalışan, izin, bildirim, performans, rapor ve audit ekranları FastAPI backend'ine bağlanır; Vite geliştirme proxy'si API çağrılarını backend'e yönlendirir.
+
+Boş yerel `ems` veritabanına geliştirme hesapları eklemek için proje kökünde `python scripts/seed_demo_users.py` çalıştırın. Komut yalnızca `ems` adlı ve henüz çalışan kaydı olmayan veritabanında çalışır; oluşturduğu rastgele parolaları bir kez terminale yazar.
 
 ## Çalıştırma
 
@@ -79,7 +81,31 @@ bash scripts/database.sh test
 
 ## Testler
 
+Web arayüzünü backend'e bağlayarak geliştirme için, proje kökünde API'yi Docker'da başlatın. 8000 portu kullanımdaysa 8001'i seçin:
+
+```powershell
+$env:EMS_API_PORT = "8001"
+docker compose --profile api up --build -d backend
+```
+
+Ardından ayrı PowerShell penceresinde:
+
+```powershell
+Set-Location frontend
+$env:VITE_API_TARGET = "http://localhost:8001"
+npm.cmd run dev
+```
+
+Tarayıcıda Vite'ın gösterdiği adresi açın. Backend başka porttaysa `VITE_API_TARGET` değerini o porta göre değiştirin. Arayüz demo hesap kullanmaz; veritabanında oluşturulmuş bir çalışan hesabıyla giriş yapılır.
+
 ```powershell
 Set-Location backend
 python -m pytest
+```
+
+PostgreSQL entegrasyon testleri için migration'ları uygulanmış ve runtime yetkileri kurulmuş, yalnızca testlere ayrılmış bir `ems_test_` veritabanı kullanın. `POSTGRES_INTEGRATION_DATABASE_URL` değişkenini bu veritabanındaki `ems_app` kullanıcısına ait bağlantı adresiyle ayarlayın; değişken ayarlı değilse entegrasyon testleri atlanır.
+
+```powershell
+$env:POSTGRES_INTEGRATION_DATABASE_URL = "postgresql+psycopg2://ems_app:<parola>@127.0.0.1:55432/ems_test_<ad>"
+python -m pytest -q
 ```

@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function ActivityLog({ activities }) {
   return (
     <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 mb-6">

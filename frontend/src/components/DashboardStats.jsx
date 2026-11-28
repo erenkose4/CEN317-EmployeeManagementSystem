@@ -1,10 +1,9 @@
-import React from 'react';
-
 export default function DashboardStats({ employees, requests }) {
   const totalEmployees = employees.length;
-  const pendingRequests = requests.filter(r => r.status === 'Beklemede').length;
+  const pendingRequests = requests.filter(r => ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL', 'Beklemede'].includes(r.status)).length;
+  const scoredEmployees = employees.filter((employee) => Number.isFinite(employee.performance));
   const avgPerformance = Math.round(
-    employees.reduce((acc, curr) => acc + curr.performance, 0) / (totalEmployees || 1)
+    scoredEmployees.reduce((acc, curr) => acc + curr.performance, 0) / (scoredEmployees.length || 1)
   );
 
   return (
