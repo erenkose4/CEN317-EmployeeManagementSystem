@@ -22,13 +22,25 @@ export async function request(path, options = {}) {
 
   const response = await fetch(path, { ...options, headers });
   if (response.status === 204) return null;
+
   const contentType = response.headers.get('content-type') || '';
   const payload = contentType.includes('application/json')
     ? await response.json()
     : await response.text();
+
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/login')) {
+      clearToken();
+      window.dispatchEvent(new Event('ems:unauthorized'));
+    }
     const detail = typeof payload === 'object' ? payload?.detail : payload;
-    throw new Error(detail || `İstek başarısız (${response.status})`);
+    throw new Error(
+      typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((item) => item.msg || JSON.stringify(item)).join(', ')
+          : `İstek başarısız (${response.status})`,
+    );
   }
   return payload;
 }
@@ -36,6 +48,7 @@ export async function request(path, options = {}) {
 export const get = (path) => request(path);
 export const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) });
 export const patch = (path, body) => request(path, { method: 'PATCH', body: JSON.stringify(body) });
+export const del = (path) => request(path, { method: 'DELETE' });
 
 export async function download(path, filename) {
   const headers = new Headers();
@@ -43,6 +56,10 @@ export async function download(path, filename) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(path, { headers });
   if (!response.ok) {
+    if (response.status === 401) {
+      clearToken();
+      window.dispatchEvent(new Event('ems:unauthorized'));
+    }
     const payload = await response.json().catch(() => ({}));
     throw new Error(payload.detail || `İndirme başarısız (${response.status})`);
   }
