@@ -1,17 +1,12 @@
 import { Navigate } from 'react-router-dom';
 
 export default function ProtectedRoute({ currentUser, allowedRoles, children }) {
-  // 1. Kullanıcı giriş yapmamışsa Login sayfasına yönlendir
   if (!currentUser) {
     return <Navigate to="/login" replace />;
   }
-
-  // 2. Kullanıcının rolü izin verilen roller arasında yoksa ana sayfaya/yetkisiz sayfasına yönlendir
-  if (allowedRoles && !allowedRoles.includes(currentUser.role)) {
-    alert("Bu sayfaya erişim yetkiniz bulunmamaktadır!");
-    return <Navigate to="/" replace />;
+  const userRoles = currentUser.rawRoles || (currentUser.roles || []).map((r) => r.name);
+  if (allowedRoles && !allowedRoles.some((role) => userRoles.includes(role))) {
+    return <Navigate to="/overview" replace />;
   }
-
-  // 3. Şartlar sağlanıyorsa sayfayı göster
   return children;
 }
