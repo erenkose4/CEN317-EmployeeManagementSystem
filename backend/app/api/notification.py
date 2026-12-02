@@ -5,11 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.deps import get_current_user, get_db
-from app.models.department import Department
-from app.models.history import SalaryHistory
 from app.models.notification import Notification
 from app.models.user import User
-from app.schemas.notification import NotificationOut, NotificationReadInput, NotificationUnreadOut
+from app.schemas.notification import NotificationOut
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -23,7 +21,7 @@ def get_my_notifications(
     notifications = (
         db.query(Notification)
         .filter(Notification.employee_id == current_user.id)
-        .order_by(Notification.read_at.asc(), Notification.id.desc())
+        .order_by(Notification.read_at.is_not(None), Notification.id.desc())
         .all()
     )
     return notifications

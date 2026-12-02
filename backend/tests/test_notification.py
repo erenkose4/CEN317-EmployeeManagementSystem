@@ -137,13 +137,20 @@ def notification_api():
 
 
 def test_get_notifications_with_unread_first(notification_api):
-    client, actor, employee, manager, other_employee, hr, admin, _db = notification_api
-    actor["user"] = employee
+    client, _, employee, _, _, _, _, db = notification_api
+    db.get(Notification, 1).read_at = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    newer_read = Notification(
+        employee_id=employee.id,
+        title="Okunan son bildirim",
+        body="Sistem bildirimi",
+        read_at=datetime(2025, 1, 2, tzinfo=timezone.utc),
+    )
+    db.add(newer_read)
+    db.commit()
+
     response = client.get("/notifications/me")
     assert response.status_code == 200
-    data = response.json()
-    assert len(data) == 2
-    # Unread first (no read_at), then read, ordered by id desc within each group
+    assert [item["id"] for item in response.json()] == [2, newer_read.id, 1]
 
 
 def test_mark_notification_read_owner(notification_api):

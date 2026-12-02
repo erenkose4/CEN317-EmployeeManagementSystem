@@ -9,12 +9,12 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app.audit import record_audit_event
 from app.deps import get_current_user, get_db, require_hr_or_admin
-from app.models.department import Department
-from app.models.history import SalaryHistory
-from app.models.notification import Notification
-from app.models.leave_request import LeaveRequest
-from app.models.user import User
 from app.ledger import set_ledger_operation
+from app.models.department import Department
+from app.models.leave_request import LeaveRequest
+from app.models.notification import Notification
+from app.models.role import Role
+from app.models.user import User
 from app.schemas.leave import LeaveDecisionInput, LeaveDraftCreate, LeaveRequestOut
 
 router = APIRouter()
@@ -23,6 +23,7 @@ OCCUPYING_STATUSES = (
     "PENDING_HR_APPROVAL",
     "APPROVED",
 )
+NOTIFICATION_BODY_LIMIT = 500
 
 
 def _local_date() -> date:
@@ -51,6 +52,7 @@ def _to_out(request: LeaveRequest) -> LeaveRequestOut:
     return LeaveRequestOut(
         id=request.id,
         employee_id=request.employee_id,
+        department_id=request.department_id,
         leave_type=request.leave_type,
         start_date=request.start_date,
         end_date=request.end_date,
@@ -84,6 +86,19 @@ def _load_request(db: Session, request_id: int) -> LeaveRequest:
 def _require_active(user: User) -> None:
     if not user.is_active:
         raise HTTPException(status_code=401, detail="Kullanıcı hesabı etkin değil")
+
+
+def _lock_active_employee(db: Session, employee_id: int) -> User:
+    employee = (
+        db.query(User)
+        .filter(User.id == employee_id, User.status == "ACTIVE")
+        .populate_existing()
+        .with_for_update(key_share=True)
+        .one_or_none()
+    )
+    if employee is None:
+        raise HTTPException(status_code=401, detail="Kullanıcı hesabı etkin değil")
+    return employee
 
 
 def _serialize_after_commit(db: Session, request: LeaveRequest) -> LeaveRequestOut:
@@ -126,12 +141,24 @@ def _create_notification(
     body: str,
 ) -> None:
     """Create a notification for an employee. Added to db session; committed with transaction."""
+    if len(body) > NOTIFICATION_BODY_LIMIT:
+        body = body[: NOTIFICATION_BODY_LIMIT - 1] + "…"
     notification = Notification(
         employee_id=employee_id,
         title=title,
         body=body,
     )
     db.add(notification)
+
+
+def _notify_hr(db: Session, request: LeaveRequest, title: str, body: str) -> None:
+    recipients = db.query(User.id).autoflush(False).filter(
+        User.status == "ACTIVE",
+        User.id != request.employee_id,
+        User.roles.any(Role.name == "HR"),
+    )
+    for (employee_id,) in recipients:
+        _create_notification(db, employee_id, title, body)
 
 
 def _require_owner(actor: User, request: LeaveRequest) -> None:
@@ -175,6 +202,38 @@ def _set_status(request: LeaveRequest, new_status: str) -> None:
     request.status = new_status
 
 
+def _submit_draft(db: Session, employee: User, request: LeaveRequest, days: int) -> None:
+    if days <= 0:
+        raise HTTPException(status_code=409, detail="Seçilen tarih aralığında iş günü yok")
+    if request.leave_type == "ANNUAL" and employee.annual_leave_balance < days:
+        raise HTTPException(status_code=409, detail="Yıllık izin bakiyesi yetersiz")
+
+    manager = _manager_for(db, employee.department_id)
+    set_ledger_operation(db, employee.id, "SUBMIT_LEAVE")
+    request.department_id = employee.department_id
+    request.total_days = days
+    request.submitted_at = datetime.now(ZoneInfo("Europe/Istanbul"))
+    if request.leave_type == "ANNUAL":
+        employee.annual_leave_balance -= days
+
+    if manager is not None and manager.id != employee.id:
+        _set_status(request, "PENDING_MANAGER_APPROVAL")
+        _create_notification(
+            db,
+            employee_id=manager.id,
+            title="Yeni izin talebi onaya girildi",
+            body=f"{employee.full_name} tarafından {request.leave_type} için izin talebi onaya gönderildi. "
+            f"Talep ID: {request.id}",
+        )
+    else:
+        _set_status(request, "PENDING_HR_APPROVAL")
+        body = f"{employee.full_name} tarafından {request.leave_type} için izin talebi İK'ya gönderildi. Talep ID: {request.id}"
+        _notify_hr(db, request, "Yeni izin talebi İK onayı bekliyor", body)
+        _create_notification(db, employee.id, "Yeni izin talebi İK'ya gönderildi", body)
+
+    _record_change(db, employee.id, request, "SUBMITTED")
+
+
 @router.post(
     "/api/me/leave-requests",
     response_model=LeaveRequestOut,
@@ -182,12 +241,18 @@ def _set_status(request: LeaveRequest, new_status: str) -> None:
 )
 def create_draft(
     body: LeaveDraftCreate,
+    submit: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_active(current_user)
+    if submit:
+        current_user = _lock_active_employee(db, current_user.id)
+    else:
+        _require_active(current_user)
     if body.end_date < body.start_date:
         raise HTTPException(status_code=422, detail="Bitiş tarihi başlangıç tarihinden önce olamaz")
+    if body.start_date < _local_date():
+        raise HTTPException(status_code=422, detail="İzin başlangıç tarihi geçmişte olamaz")
     if (body.end_date - body.start_date).days + 1 > 366:
         raise HTTPException(status_code=422, detail="Tek talep en fazla 366 günü kapsayabilir")
     days = _working_days(db, body.start_date, body.end_date)
@@ -208,15 +273,12 @@ def create_draft(
     db.flush()
     _record_change(db, current_user.id, request, "DRAFT_CREATED")
 
-    # Notify department manager about new draft
-    manager = _manager_for(db, current_user.department_id)
-    if manager is not None:
-        _create_notification(
-            db,
-            employee_id=manager.id,
-            title="Yeni izin talebi oluşturuldu",
-            body=f"{current_user.full_name} tarafından {body.leave_type} için izin talep oluşturuldu. Onay bekliyor.",
-        )
+    if submit:
+        try:
+            _submit_draft(db, current_user, request, days)
+        except HTTPException:
+            db.rollback()
+            raise
 
     return _serialize_after_commit(db, request)
 
@@ -255,7 +317,7 @@ def list_manager_queue(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not current_user.has_role("DEPARTMENT_MANAGER") or current_user.has_role("HR", "SYSTEM_ADMIN"):
+    if not current_user.has_role("DEPARTMENT_MANAGER"):
         raise HTTPException(status_code=403, detail="Bu uç yalnızca departman yöneticileri içindir")
     department = db.query(Department).filter(
         Department.id == current_user.department_id,
@@ -293,37 +355,15 @@ def submit(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_active(current_user)
+    current_user = _lock_active_employee(db, current_user.id)
     request = _load_request(db, request_id)
     _require_owner(current_user, request)
-    set_ledger_operation(db, current_user.id, "SUBMIT_LEAVE")
-
-    manager = _manager_for(db, request.department_id)
-    if manager is not None and manager.id != request.employee_id:
-        request.status = "PENDING_MANAGER_APPROVAL"
-        # Notify manager about pending request
-        _create_notification(
-            db,
-            employee_id=manager.id,
-            title="Yeni izin talebi onaya girildi",
-            body=f"{current_user.full_name} tarafından {request.leave_type} için izin talep onaya gönderildi. Talep ID: {request.id}",
-        )
-    else:
-        request.status = "PENDING_HR_APPROVAL"
-        # Notify HR about pending request (or employee if HR-only)
-        _create_notification(
-            db,
-            employee_id=request.employee_id,
-            title="Yeni izin talebi HR'ya gönderildi",
-            body=f"{current_user.full_name} tarafından {request.leave_type} için izin talep HR'ya gönderildi. Talep ID: {request.id}",
-        )
-
-    if request.leave_type == "ANNUAL":
-        if current_user.annual_leave_balance < request.total_days:
-            raise HTTPException(status_code=409, detail="Yıllık izin bakiyesi yetersiz")
-        current_user.annual_leave_balance -= request.total_days
-    request.submitted_at = datetime.now(ZoneInfo("Europe/Istanbul"))
-    _record_change(db, current_user.id, request, "SUBMITTED")
+    if request.status != "DRAFT":
+        raise HTTPException(status_code=409, detail="Yalnızca taslak izin talepleri onaya gönderilebilir")
+    if request.start_date < _local_date():
+        raise HTTPException(status_code=409, detail="Geçmiş tarihli izin talebi onaya gönderilemez")
+    days = _working_days(db, request.start_date, request.end_date)
+    _submit_draft(db, current_user, request, days)
     return _serialize_after_commit(db, request)
 
 
@@ -371,7 +411,7 @@ def _decide(
         if not actor.has_role("HR"):
             raise HTTPException(status_code=403, detail="İK yetkisi gereklidir")
         if request.status != "PENDING_HR_APPROVAL":
-            raise HTTPException(status_code=409, detail="Talep İK karısı beklemiyor")
+            raise HTTPException(status_code=409, detail="Talep İK kararı beklemiyor")
         next_status = "APPROVED" if body.decision == "APPROVE" else "REJECTED"
         request.hr_reviewer_id = actor.id
         request.hr_reviewed_at = datetime.now(ZoneInfo("Europe/Istanbul"))
@@ -390,43 +430,31 @@ def _decide(
     action = f"{stage}_{body.decision}"
     _record_change(db, actor.id, request, action)
 
-    # Create notifications based on decision stage and outcome
-    if stage == "MANAGER":
-        if body.decision == "APPROVE":
-            # Notify HR that manager approved
-            hr = db.query(User).filter(User.has_role("HR")).first()
-            if hr is not None:
-                _create_notification(
-                    db,
-                    employee_id=hr.id,
-                    title="Departman yöneticisi onayı",
-                    body=f"{request.employee.full_name} için {request.leave_type} izni yönetici tarafından onaylandı. Talep ID: {request.id}, sonraki aşama: HR kararı.",
-                )
-        else:
-            # REJECTED by manager - notify employee
-            _create_notification(
-                db,
-                employee_id=request.employee_id,
-                title="İzin talebi reddedildi",
-                body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz reddedildi. Neden: {request.manager_comment or 'Gerekçe belirlendi'}. Talep ID: {request.id}",
-            )
-    else:  # stage == "HR"
-        if body.decision == "APPROVE":
-            # APPROVED by HR - notify employee
-            _create_notification(
-                db,
-                employee_id=request.employee_id,
-                title="İzin talebi onaylandı",
-                body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz onaylandı. Başlangıç tarihi: {request.start_date}, bitiş tarihi: {request.end_date}. Toplam gün: {request.total_days}.",
-            )
-        else:
-            # REJECTED by HR - notify employee
-            _create_notification(
-                db,
-                employee_id=request.employee_id,
-                title="İzin talebi reddedildi",
-                body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz reddedildi. Neden: {request.hr_comment or 'Gerekçe belirlendi'}. Talep ID: {request.id}, bakiye geri yüklendi.",
-            )
+    if next_status == "REJECTED":
+        comment = request.manager_comment if stage == "MANAGER" else request.hr_comment
+        _create_notification(
+            db,
+            employee_id=request.employee_id,
+            title="İzin talebi reddedildi",
+            body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz reddedildi. "
+            f"Talep ID: {request.id}. Neden: {comment}",
+        )
+    elif stage == "MANAGER":
+        _notify_hr(
+            db,
+            request,
+            "Departman yöneticisi onayı",
+            f"{request.employee.full_name} için {request.leave_type} izni yönetici tarafından onaylandı. "
+            f"Talep ID: {request.id}, sonraki aşama: İK kararı.",
+        )
+    else:
+        _create_notification(
+            db,
+            employee_id=request.employee_id,
+            title="İzin talebi onaylandı",
+            body=f"{actor.full_name} tarafından {request.leave_type} izin talebiniz onaylandı. "
+            f"Başlangıç tarihi: {request.start_date}, bitiş tarihi: {request.end_date}. Toplam gün: {request.total_days}.",
+        )
 
     return _serialize_after_commit(db, request)
 

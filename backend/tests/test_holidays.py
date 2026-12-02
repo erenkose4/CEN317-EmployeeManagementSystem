@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "test-only-secret")
 
+from app.api import leave_requests
 from app.database import Base
 from app.deps import get_current_user, get_db
 from app.main import app
@@ -100,10 +101,10 @@ def hr_holiday_api():
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         connection.execute(
-            text("CREATE TABLE company_holidays (day DATE PRIMARY KEY, name TEXT NOT NULL)")
-        )
-        connection.execute(
-            text("INSERT INTO company_holidays (day, name) VALUES ('2025-01-07', 'Yeni Yıl')")
+            text(
+                "CREATE TABLE company_holidays (day DATE PRIMARY KEY, name TEXT NOT NULL, "
+                "actor_id INTEGER NOT NULL REFERENCES employees(id))"
+            )
         )
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     db = session_factory()
@@ -168,8 +169,9 @@ def test_holidays_get_invalid_date_range(employee_holiday_api):
     assert response.status_code == 422
 
 
-def test_holidays_excluded_from_leave_balance(employee_holiday_api):
+def test_holidays_excluded_from_leave_balance(employee_holiday_api, monkeypatch):
     """Test that holidays are considered in leave working day calculations."""
+    monkeypatch.setattr(leave_requests, "_local_date", lambda: date(2025, 1, 1))
     client, employee, hr, db = employee_holiday_api
     # Create a leave request that includes the holiday (2025-01-07)
     response = client.post(
@@ -193,6 +195,8 @@ def test_holiday_admin_can_add(hr_holiday_api):
         json={"holiday_date": "2025-06-15", "name": "Summer Holiday"},
     )
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
+    saved_actor = db.execute(text("SELECT actor_id FROM company_holidays WHERE day = '2025-06-15'")).scalar_one()
+    assert saved_actor == hr.id
 
 
 def test_holiday_duplicate_error(hr_holiday_api):
@@ -208,12 +212,12 @@ def test_holiday_duplicate_error(hr_holiday_api):
     assert response.status_code == 409
 
 
-def test_holiday_empty_name_error(hr_holiday_api):
-    """Test adding holiday with empty name returns 422."""
-    client, hr, db = hr_holiday_api
+@pytest.mark.parametrize("name", ["", "  ", "a" * 151])
+def test_holiday_invalid_name_error(hr_holiday_api, name):
+    client, _, _ = hr_holiday_api
     response = client.post(
         "/holidays/",
-        json={"holiday_date": "2025-06-15", "name": ""},
+        json={"holiday_date": "2025-06-15", "name": name},
     )
     assert response.status_code == 422
 

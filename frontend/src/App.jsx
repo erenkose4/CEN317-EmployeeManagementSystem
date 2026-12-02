@@ -303,8 +303,7 @@ export default function App() {
 
   const createLeave = (body) =>
     perform(async () => {
-      const draft = await post('/api/me/leave-requests', body);
-      await post(`/api/leave-requests/${draft.id}/submit`, {});
+      await post('/api/me/leave-requests?submit=true', body);
       await refreshMeAndData();
     }, 'İzin talebi oluşturuldu ve onaya gönderildi.');
 

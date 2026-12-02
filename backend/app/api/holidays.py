@@ -1,17 +1,18 @@
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.deps import get_current_user, get_db, require_hr_or_admin
 from app.models.user import User
-from pydantic import BaseModel, Field
 
 
 class HolidayCreate(BaseModel):
     holiday_date: date = Field(description="Tatil tarih", ge=date(2000, 1, 1))
-    name: str = Field(description="Tatil adı", min_length=1)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 
 
 router = APIRouter(prefix="/holidays", tags=["holidays"])
@@ -57,35 +58,20 @@ def add_company_holiday(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_hr_or_admin),
 ):
-    """Add a new company holiday.
-    
-    Only HR or SYSTEM_ADMIN can add holidays.
-    Holiday name must be non-empty and unique within the date range.
-    """
-    if not holiday.name or not holiday.name.strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Tatil adı boş olamaz",
-        )
-    
-    # Check for duplicate holiday on the same date
-    existing = db.execute(
-        text("SELECT day FROM company_holidays WHERE day = :date"),
-        {"date": holiday.holiday_date},
-    ).scalar()
-    if existing is not None:
+    """Add one company holiday per date."""
+    added_day = db.execute(
+        text(
+            "INSERT INTO company_holidays (day, name, actor_id) "
+            "VALUES (:day, :name, :actor_id) "
+            "ON CONFLICT (day) DO NOTHING RETURNING day"
+        ),
+        {"day": holiday.holiday_date, "name": holiday.name, "actor_id": current_user.id},
+    ).scalar_one_or_none()
+    if added_day is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"{holiday.holiday_date} tarihli zaten bir tatil var",
+            detail=f"{holiday.holiday_date} tarihinde zaten bir tatil var",
         )
-    
-    db.execute(
-        text(
-            "INSERT INTO company_holidays (day, name) "
-            "VALUES (:date, :name)"
-        ),
-        {"date": holiday.holiday_date, "name": holiday.name.strip()},
-    )
     db.commit()
-    
+
     return {"message": f"{holiday.name} {holiday.holiday_date} tarihli yeni tatil eklendi"}

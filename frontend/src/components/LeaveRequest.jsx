@@ -46,7 +46,8 @@ export default function LeaveRequest({
   const roles = currentUser?.roles?.map((role) => role.name) || [];
   const isAdmin = roles.includes('SYSTEM_ADMIN');
   const isHR = roles.includes('HR');
-  const isManager = roles.includes('DEPARTMENT_MANAGER') && !isHR && !isAdmin;
+  const isManager =
+    roles.includes('DEPARTMENT_MANAGER') && currentUser.department?.manager_id === currentUser.id;
   const canFilter = isAdmin || isHR || isManager;
   const canRequest = roles.includes('EMPLOYEE');
   const today = localDate();
@@ -263,7 +264,10 @@ export default function LeaveRequest({
               {filteredRequests.map((request) => {
                 const isOwn = request.employee_id === currentUser.id;
                 const managerCanApprove =
-                  !isOwn && isManager && request.status === 'PENDING_MANAGER_APPROVAL';
+                  !isOwn &&
+                  isManager &&
+                  request.department_id === currentUser.department.id &&
+                  request.status === 'PENDING_MANAGER_APPROVAL';
                 const hrCanApprove = !isOwn && isHR && request.status === 'PENDING_HR_APPROVAL';
                 const canSubmit = isOwn && request.status === 'DRAFT';
                 const canCancel =

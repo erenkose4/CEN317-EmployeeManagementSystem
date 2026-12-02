@@ -19,6 +19,7 @@ class LeaveDecisionInput(BaseModel):
 class LeaveRequestOut(BaseModel):
     id: int
     employee_id: int
+    department_id: int
     leave_type: str
     start_date: date
     end_date: date

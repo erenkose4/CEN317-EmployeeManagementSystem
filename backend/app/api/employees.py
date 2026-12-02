@@ -198,16 +198,15 @@ def update_employee(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_hr_or_admin),
 ):
-    employee = (
-        db.query(User)
-        .options(joinedload(User.roles))
-        .filter(User.id == employee_id)
-        .first()
-    )
+    updates = employee_data.model_dump(exclude_unset=True)
+    query = db.query(User).options(joinedload(User.roles)).filter(User.id == employee_id)
+    if updates.get("department_id") is not None:
+        # Keep the pending-leave check and transfer in sync with leave submission.
+        query = query.populate_existing().with_for_update(of=User, key_share=True)
+    employee = query.first()
     if employee is None:
         raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
 
-    updates = employee_data.model_dump(exclude_unset=True)
     if current_user.has_role("SYSTEM_ADMIN") and not current_user.has_role("HR"):
         if set(updates) - {"expected_version", "role_names", "password"}:
             raise HTTPException(

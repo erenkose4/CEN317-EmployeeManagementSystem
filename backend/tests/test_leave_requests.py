@@ -11,14 +11,16 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.api import leave_requests
 from app.database import Base
 from app.deps import get_current_user, get_db
 from app.main import app
-from app.models import Department, Role, User
+from app.models import Department, LeaveRequest, Role, User
 
 
 @pytest.fixture
-def leave_api():
+def leave_api(monkeypatch):
+    monkeypatch.setattr(leave_requests, "_local_date", lambda: date(2025, 1, 1))
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -102,6 +104,92 @@ def test_draft_counts_weekdays_and_excludes_company_holidays(leave_api):
     assert response.json()["total_days"] == 2
     assert response.json()["status"] == "DRAFT"
     assert employee.annual_leave_balance == 5
+
+
+def test_draft_rejects_past_start_date(leave_api, monkeypatch):
+    client, _, _, _, _ = leave_api
+    monkeypatch.setattr(leave_requests, "_local_date", lambda: date(2025, 1, 8))
+
+    response = client.post(
+        "/api/me/leave-requests",
+        json={
+            "leave_type": "ANNUAL",
+            "start_date": "2025-01-06",
+            "end_date": "2025-01-08",
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "İzin başlangıç tarihi geçmişte olamaz"
+
+
+def test_draft_that_becomes_past_cannot_be_submitted(leave_api, monkeypatch):
+    client, _, employee, _, db = leave_api
+    draft = client.post(
+        "/api/me/leave-requests",
+        json={
+            "leave_type": "ANNUAL",
+            "start_date": "2025-01-06",
+            "end_date": "2025-01-06",
+        },
+    ).json()
+    monkeypatch.setattr(leave_requests, "_local_date", lambda: date(2025, 1, 8))
+
+    response = client.post(f"/api/leave-requests/{draft['id']}/submit")
+
+    assert response.status_code == 409
+    assert db.get(LeaveRequest, draft["id"]).status == "DRAFT"
+    assert employee.annual_leave_balance == 5
+
+
+@pytest.mark.parametrize("last_day_is_holiday", [False, True])
+def test_submit_recalculates_working_days_after_calendar_change(leave_api, last_day_is_holiday):
+    client, _, employee, _, db = leave_api
+    draft = client.post(
+        "/api/me/leave-requests",
+        json={"leave_type": "ANNUAL", "start_date": "2025-01-06", "end_date": "2025-01-08"},
+    )
+    assert draft.status_code == 201
+    assert draft.json()["total_days"] == 2
+    request_id = draft.json()["id"]
+    db.execute(text("INSERT INTO company_holidays (day, name) VALUES ('2025-01-08', 'New holiday')"))
+    if last_day_is_holiday:
+        db.execute(text("INSERT INTO company_holidays (day, name) VALUES ('2025-01-06', 'New holiday')"))
+    db.commit()
+
+    submitted = client.post(f"/api/leave-requests/{request_id}/submit")
+
+    if last_day_is_holiday:
+        assert submitted.status_code == 409
+        assert db.get(LeaveRequest, request_id).status == "DRAFT"
+        assert employee.annual_leave_balance == 5
+    else:
+        assert submitted.status_code == 200
+        assert submitted.json()["total_days"] == 1
+        assert employee.annual_leave_balance == 4
+        assert client.post(f"/api/leave-requests/{request_id}/cancel").status_code == 200
+        assert employee.annual_leave_balance == 5
+
+
+def test_create_and_submit_rolls_back_on_insufficient_balance(leave_api):
+    client, _, employee, _, db = leave_api
+    url = "/api/me/leave-requests?submit=true"
+    request = {"leave_type": "ANNUAL", "start_date": "2025-01-06", "end_date": "2025-01-15"}
+
+    failed = client.post(url, json=request)
+
+    assert failed.status_code == 409
+    assert client.get("/api/me/leave-requests").json() == []
+    assert db.execute(text("SELECT count(*) FROM audit_events")).scalar_one() == 0
+    assert db.execute(text("SELECT count(*) FROM notifications")).scalar_one() == 0
+    assert employee.annual_leave_balance == 5
+
+    submitted = client.post(url, json={**request, "end_date": "2025-01-06"})
+
+    assert submitted.status_code == 201
+    assert submitted.json()["status"] == "PENDING_HR_APPROVAL"
+    assert employee.annual_leave_balance == 4
+    assert client.get("/api/me/leave-requests").json() == [submitted.json()]
 
 
 def test_submit_reserves_balance_and_hr_approval_keeps_reservation(leave_api):
