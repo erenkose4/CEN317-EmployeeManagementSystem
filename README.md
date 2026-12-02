@@ -1,6 +1,6 @@
 # EMS — Çalışan Yönetim Sistemi
 
-CEN317 Engineering Design projesi. React/Vite frontend, FastAPI backend ve PostgreSQL veritabanı birlikte çalışır. Frontend API isteklerini Vite proxy üzerinden backend'e yönlendirir.
+CEN317 Engineering Design projesi. React/Vite frontend, FastAPI backend ve PostgreSQL veritabanı birlikte çalışır. Vite, frontend'in `/backend/` ile başlayan API isteklerini bu öneki kaldırarak FastAPI'ye iletir. Frontend başka bir sunucuda barındırılıyorsa aynı yönlendirmeyi o sunucuda tanımlayın.
 
 ## Teknolojiler
 
@@ -28,7 +28,7 @@ Docker Desktop açık olmalı. Aşağıdaki komutları proje kök dizininde Powe
    bash scripts/database.sh configure
    ```
 
-   Son komut Git Bash veya WSL gerektirir. Yeni yerel kurulumda `.env` içindeki `EMS_APP_DB_PASSWORD` varsayılanı (`ems_app_dev_password`) kullanılabilir. Önceden kurulmuş bir veritabanında bu değer mevcut uygulama hesabının parolasıyla eşleşmelidir.
+   Son komut Git Bash veya WSL gerektirir. Compose ve kurulum betiği, ortamda `EMS_APP_DB_PASSWORD` tanımlanmamışsa `.env` içindeki değeri kullanır. Önceden kurulmuş bir veritabanında bu değer mevcut uygulama hesabının parolasıyla eşleşmelidir.
 
 3. Backend'i başlatın:
 
@@ -58,7 +58,7 @@ python -m pip install -r backend/requirements.txt
 python scripts/seed_demo_users.py
 ```
 
-Komut yalnızca adı `ems` olan ve henüz çalışan kaydı bulunmayan veritabanına dört demo hesabı ekler. Her hesap için farklı, rastgele bir parola üretir ve parolaları terminale **bir kez** yazar; çıktıyı güvenli bir yere kaydedin. Kullanıcılar: `admin@demo.example`, `hr@demo.example`, `manager@demo.example`, `employee@demo.example`.
+Komut yalnızca adı `ems` olan veritabanında çalışır. Boş veritabanına dört demo hesabı ekler; dört demo hesabı zaten varsa parolalarını `Demo123!` olarak ayarlar. Kısmi demo hesabı veya demo dışı çalışan kaydı varsa işlem yapmadan hata verir. Demo hesaplarının ortak parolası `Demo123!`'tir; bu parolayı üretim ortamında kullanmayın. Kullanıcılar: `admin@demo.example`, `hr@demo.example`, `manager@demo.example`, `employee@demo.example`.
 
 ## Uygulama özellikleri
 

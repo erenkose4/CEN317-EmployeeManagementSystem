@@ -12,7 +12,13 @@ owner_psql(){ docker exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$OWNER"
 ready(){ docker exec "$CONTAINER" pg_isready -U "$OWNER" -d "$DATABASE" >/dev/null || { echo "Docker/veritabanı hazır değil." >&2; exit 1; }; }
 configure(){
  local target="$1"
- export EMS_APP_DB_PASSWORD="${EMS_APP_DB_PASSWORD:-${DB_PASSWORD:-ems_app_dev_password}}"
+ local app_password="${EMS_APP_DB_PASSWORD:-}"
+ if [[ -z "$app_password" && -f "$ROOT_DIR/.env" ]]; then
+  # Read Compose's environment without interpolating the backend service settings.
+  app_password="$(docker compose --project-directory "$ROOT_DIR" -f - config --environment <<<'services: {}' |
+   sed -n 's/^EMS_APP_DB_PASSWORD=//p')"
+ fi
+ export EMS_APP_DB_PASSWORD="${app_password:-${DB_PASSWORD:-ems_app_dev_password}}"
  docker exec -i -e EMS_APP_DB_PASSWORD "$CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$OWNER" -d "$target" <<'SQL'
 \getenv app_password EMS_APP_DB_PASSWORD
 SELECT 'CREATE ROLE ems_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'

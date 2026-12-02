@@ -1,12 +1,12 @@
-"""Seed first-run demo accounts into an empty local EMS database."""
+"""Create or reset demo accounts in the local EMS database."""
 
 import os
-import secrets
 import sys
 from datetime import date
 from pathlib import Path
 
 from dotenv import dotenv_values
+from sqlalchemy import func, text
 
 ROOT = Path(__file__).resolve().parents[1]
 for key, value in dotenv_values(ROOT / ".env").items():
@@ -17,11 +17,17 @@ if "SECRET_KEY" not in os.environ and "EMS_SECRET_KEY" in os.environ:
 
 sys.path.insert(0, str(ROOT / "backend"))
 
-from sqlalchemy import text  # noqa: E402
-
 from app.core.security import hash_password  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
-from app.models import Department, Role, User  # noqa: E402
+from app.models import Department, Role, SalaryHistory, User  # noqa: E402
+
+DEMO_PASSWORD = "Demo123!"
+DEMO_EMAILS = {
+    "admin@demo.example",
+    "hr@demo.example",
+    "manager@demo.example",
+    "employee@demo.example",
+}
 
 
 def main() -> None:
@@ -30,7 +36,28 @@ def main() -> None:
         database_name = db.execute(text("SELECT current_database()")).scalar_one()
         if database_name != "ems":
             raise RuntimeError(f"Refusing to seed unexpected database: {database_name}")
+
         employee_count = db.query(User.id).count()
+        demo_users = (
+            db.query(User)
+            .filter(func.lower(User.email).in_(DEMO_EMAILS))
+            .all()
+        )
+        if demo_users:
+            users_by_email = {user.email.lower(): user for user in demo_users}
+            if set(users_by_email) != DEMO_EMAILS:
+                raise RuntimeError(
+                    "Refusing to reset demo passwords: all four demo accounts must exist"
+                )
+            for user in demo_users:
+                user.password_hash = hash_password(DEMO_PASSWORD)
+                user.auth_version += 1
+            db.commit()
+            print("Demo account passwords set:")
+            for email in sorted(DEMO_EMAILS):
+                print(f"{email}\t{DEMO_PASSWORD}")
+            return
+
         if employee_count:
             raise RuntimeError(
                 f"Refusing to add demo users: {employee_count} employee account(s) already exist"
@@ -58,13 +85,12 @@ def main() -> None:
         credentials = []
         users = []
         for index, (email, first_name, last_name, job_title, department_id, role_names) in enumerate(definitions, 1):
-            password = secrets.token_urlsafe(18)
             user = User(
                 employee_number=f"DEMO{index:03d}",
                 first_name=first_name,
                 last_name=last_name,
                 email=email,
-                password_hash=hash_password(password),
+                password_hash=hash_password(DEMO_PASSWORD),
                 job_title=job_title,
                 department_id=department_id,
                 hire_date=date(2024, 1, 1),
@@ -74,13 +100,22 @@ def main() -> None:
             )
             db.add(user)
             users.append(user)
-            credentials.append((email, password))
+            credentials.append((email, DEMO_PASSWORD))
 
         db.flush()
         engineering.manager_id = users[2].id
+        db.add_all([
+            SalaryHistory(
+                employee_id=user.id,
+                amount=user.salary,
+                effective_date=user.hire_date,
+                reason="İşe giriş ücreti",
+            )
+            for user in users
+        ])
         db.commit()
 
-        print("Demo accounts added. Save these generated passwords now:")
+        print("Demo accounts added:")
         for email, password in credentials:
             print(f"{email}\t{password}")
     except Exception:

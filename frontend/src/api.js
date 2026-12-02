@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'ems_access_token';
+const API_PREFIX = '/backend';
 
 export function getToken() {
   return sessionStorage.getItem(TOKEN_KEY);
@@ -20,7 +21,7 @@ export async function request(path, options = {}) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(`${API_PREFIX}${path}`, { ...options, headers });
   if (response.status === 204) return null;
 
   const contentType = response.headers.get('content-type') || '';
@@ -54,7 +55,7 @@ export async function download(path, filename) {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(path, { headers });
+  const response = await fetch(`${API_PREFIX}${path}`, { headers });
   if (!response.ok) {
     if (response.status === 401) {
       clearToken();
