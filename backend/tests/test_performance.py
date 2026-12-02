@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "test-only-secret")
 
+from app.api import performance
 from app.database import Base
 from app.deps import get_current_user, get_db
 from app.main import app
@@ -260,3 +261,33 @@ def test_performance_validation_and_cross_department_history_access(performance_
     actor["user"] = manager
     forbidden_cycle_management = _create_cycle(client, period_year=2098)
     assert forbidden_cycle_management.status_code == 403
+
+
+def test_extend_expired_cycle_to_publish_draft_then_close(performance_api, monkeypatch):
+    client, actor, manager, employee, hr, _, _ = performance_api
+    actor["user"] = hr
+    cycle = _create_cycle(client)
+    assert cycle.status_code == 201
+    cycle_path = f"/performance/cycles/{cycle.json()['id']}"
+    due_date = date.fromisoformat(cycle.json()["due_date"])
+
+    actor["user"] = manager
+    draft = client.post("/performance", json=_draft_payload(employee.id))
+    assert draft.status_code == 201
+    publish_path = f"/performance/records/{draft.json()['id']}/publish"
+    monkeypatch.setattr(performance, "_local_date", lambda: due_date + timedelta(days=1))
+    new_deadline = {"due_date": (due_date + timedelta(days=7)).isoformat()}
+
+    assert client.post(publish_path).status_code == 409
+    assert client.patch(cycle_path, json=new_deadline).status_code == 403
+
+    actor["user"] = hr
+    assert client.post(f"{cycle_path}/close").status_code == 409
+    assert client.patch(cycle_path, json={"due_date": due_date.isoformat()}).status_code == 422
+    extended = client.patch(cycle_path, json=new_deadline)
+    assert extended.status_code == 200
+    assert extended.json()["due_date"] == new_deadline["due_date"]
+
+    assert client.post(publish_path).status_code == 200
+    assert client.post(f"{cycle_path}/close").status_code == 200
+    assert client.patch(cycle_path, json=new_deadline).status_code == 409

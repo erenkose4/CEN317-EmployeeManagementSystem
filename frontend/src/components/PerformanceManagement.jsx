@@ -34,6 +34,7 @@ export default function PerformanceManagement({
   currentUser,
   onPublish,
   onCloseCycle,
+  onExtendCycle,
   onNotify,
   loading,
 }) {
@@ -57,6 +58,7 @@ export default function PerformanceManagement({
   );
 
   const [cycles, setCycles] = useState([]);
+  const [deadlineEdit, setDeadlineEdit] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const defaultReviewee = canReview
@@ -140,6 +142,12 @@ export default function PerformanceManagement({
     } catch (requestError) {
       setError(requestError.message);
     }
+  };
+
+  const saveDeadline = async (event) => {
+    event.preventDefault();
+    const updated = await onExtendCycle(deadlineEdit.id, deadlineEdit.date, load);
+    if (updated) setDeadlineEdit(null);
   };
 
   const createReview = async (event) => {
@@ -253,7 +261,7 @@ export default function PerformanceManagement({
               {cycles.map((cycle) => (
                 <div
                   key={cycle.id}
-                  className="flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg border bg-gray-50"
+                  className="flex flex-wrap items-center gap-2 text-xs px-3 py-1.5 rounded-lg border bg-gray-50"
                 >
                   <span className="font-semibold text-gray-800">
                     {cycle.period_year} · {cycle.period_type}
@@ -268,6 +276,42 @@ export default function PerformanceManagement({
                   >
                     {cycle.status === 'OPEN' ? 'Açık' : 'Kapalı'}
                   </span>
+                  {cycle.status === 'OPEN' && onExtendCycle && (
+                    deadlineEdit?.id === cycle.id ? (
+                      <form onSubmit={saveDeadline} className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="date"
+                          aria-label="Yeni son tarih"
+                          required
+                          min={cycle.due_date}
+                          disabled={loading}
+                          value={deadlineEdit.date}
+                          onChange={(event) => setDeadlineEdit({ ...deadlineEdit, date: event.target.value })}
+                          className="border border-gray-300 rounded px-2 py-1 bg-white"
+                        />
+                        <button disabled={loading} className="text-indigo-700 hover:underline font-medium">
+                          Uzat
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => setDeadlineEdit(null)}
+                          className="text-gray-600 hover:underline"
+                        >
+                          Vazgeç
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => setDeadlineEdit({ id: cycle.id, date: '' })}
+                        className="text-indigo-700 hover:underline font-medium cursor-pointer"
+                      >
+                        Son Tarihi Uzat
+                      </button>
+                    )
+                  )}
                   {cycle.status === 'OPEN' && onCloseCycle && (
                     <button
                       type="button"

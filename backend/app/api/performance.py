@@ -16,6 +16,7 @@ from app.schemas.performance import (
     PerformanceRecordOut,
     PerformanceUpdate,
     ReviewCycleCreate,
+    ReviewCycleDeadlineUpdate,
     ReviewCycleOut,
 )
 
@@ -194,13 +195,46 @@ def create_review_cycle(
     return cycle
 
 
+@router.patch("/cycles/{cycle_id}", response_model=ReviewCycleOut)
+def extend_review_cycle(
+    cycle_id: int,
+    body: ReviewCycleDeadlineUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_hr_or_admin),
+):
+    cycle = db.query(ReviewCycle).filter(ReviewCycle.id == cycle_id).with_for_update().first()
+    if cycle is None:
+        raise HTTPException(status_code=404, detail="Performans dönemi bulunamadı")
+    if cycle.status != "OPEN":
+        raise HTTPException(status_code=409, detail="Kapalı dönemin son tarihi uzatılamaz")
+    if body.due_date < _local_date() or body.due_date <= cycle.due_date:
+        raise HTTPException(
+            status_code=422,
+            detail="Yeni son tarih mevcut son tarihten sonra ve bugün ya da ileride olmalıdır",
+        )
+
+    previous_due_date = cycle.due_date
+    cycle.due_date = body.due_date
+    record_audit_event(
+        db,
+        actor_id=current_user.id,
+        category="PERFORMANCE",
+        action="CYCLE_DEADLINE_EXTENDED",
+        subject_id=cycle.id,
+        description=f"Performans dönemi son tarihi {previous_due_date} tarihinden {cycle.due_date} tarihine uzatıldı",
+    )
+    db.commit()
+    db.refresh(cycle)
+    return cycle
+
+
 @router.post("/cycles/{cycle_id}/close", response_model=ReviewCycleOut)
 def close_review_cycle(
     cycle_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_hr_or_admin),
 ):
-    cycle = db.query(ReviewCycle).filter(ReviewCycle.id == cycle_id).first()
+    cycle = db.query(ReviewCycle).filter(ReviewCycle.id == cycle_id).with_for_update().first()
     if cycle is None:
         raise HTTPException(status_code=404, detail="Performans dönemi bulunamadı")
     if cycle.status != "OPEN":

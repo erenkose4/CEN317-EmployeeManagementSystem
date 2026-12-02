@@ -13,6 +13,10 @@ class ReviewCycleCreate(BaseModel):
     due_date: date
 
 
+class ReviewCycleDeadlineUpdate(BaseModel):
+    due_date: date
+
+
 class ReviewCycleOut(BaseModel):
     id: int
     period_year: int

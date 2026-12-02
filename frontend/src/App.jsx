@@ -359,6 +359,12 @@ export default function App() {
       await reload();
     }, 'Değerlendirme dönemi kapatıldı.');
 
+  const extendCycle = (cycleId, dueDate, reload) =>
+    perform(async () => {
+      await patch(`/performance/cycles/${cycleId}`, { due_date: dueDate });
+      await reload();
+    }, 'Değerlendirme döneminin son tarihi uzatıldı.');
+
   const markRead = (id) =>
     perform(async () => {
       await patch(`/notifications/${id}/read`, {});
@@ -519,6 +525,7 @@ export default function App() {
                 loading={busy}
                 onPublish={publishReview}
                 onCloseCycle={closeCycle}
+                onExtendCycle={extendCycle}
                 onNotify={pushToast}
               />
             }
