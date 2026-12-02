@@ -7,6 +7,8 @@ const ROLE_OPTIONS = [
   ['HR', 'İnsan Kaynakları'],
   ['SYSTEM_ADMIN', 'Sistem Admini'],
 ];
+const EMPTY_SALARY_HISTORY = { items: [], current_salary: null };
+const salaryFormatter = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
 
 export default function EmployeeDetailModal({
   employee,
@@ -18,7 +20,7 @@ export default function EmployeeDetailModal({
 }) {
   const [tab, setTab] = useState('profile');
   const [career, setCareer] = useState([]);
-  const [salaryHistory, setSalaryHistory] = useState([]);
+  const [salaryData, setSalaryData] = useState(EMPTY_SALARY_HISTORY);
   const [historyError, setHistoryError] = useState('');
   const [confirmSuspend, setConfirmSuspend] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -30,6 +32,8 @@ export default function EmployeeDetailModal({
     bio: employee?.bio || '',
     job_title: employee?.job_title || '',
     department_id: String(employee?.department?.id || employee?.department_id || ''),
+    salary: '',
+    salary_effective_date: '',
     reason: '',
     password: '',
     role_names: (employee?.roles || []).map((r) => r.name),
@@ -58,10 +62,10 @@ export default function EmployeeDetailModal({
     if (canSeeSalary) {
       get(`/history/salary/${employeeId}`)
         .then((res) => {
-          if (active) setSalaryHistory(res?.items || []);
+          if (active) setSalaryData(res || EMPTY_SALARY_HISTORY);
         })
         .catch(() => {
-          if (active) setSalaryHistory([]);
+          if (active) setSalaryData(EMPTY_SALARY_HISTORY);
         });
     }
     return () => {
@@ -71,6 +75,9 @@ export default function EmployeeDetailModal({
 
   if (!employee) return null;
 
+  const salaryHistory = salaryData.items;
+  const ownSalary = employeeId === currentUser?.id ? currentUser.salary : null;
+  const currentSalary = canSeeSalary ? salaryData.current_salary ?? ownSalary : ownSalary;
   const deptNameById = (id) => departments.find((d) => d.id === id)?.name || `#${id}`;
 
   const toggleRole = (roleName) => {
@@ -99,9 +106,16 @@ export default function EmployeeDetailModal({
         if (form.department_id && form.department_id !== currentDeptId) {
           payload.department_id = Number(form.department_id);
         }
-        if (payload.job_title !== undefined || payload.department_id !== undefined) {
+        if (form.salary) {
+          payload.salary = form.salary;
+          if (form.salary_effective_date) payload.salary_effective_date = form.salary_effective_date;
+        } else if (form.salary_effective_date) {
+          setHistoryError('Geçerlilik tarihi seçtiğinizde yeni maaş tutarını girin.');
+          return;
+        }
+        if (payload.salary !== undefined || payload.job_title !== undefined || payload.department_id !== undefined) {
           if (!form.reason.trim()) {
-            setHistoryError('Departman veya unvan değişikliği için gerekçe girmelisiniz.');
+            setHistoryError('Maaş, departman veya unvan değişikliği için gerekçe girmelisiniz.');
             return;
           }
           payload.reason = form.reason.trim();
@@ -239,6 +253,12 @@ export default function EmployeeDetailModal({
                 <span className="text-gray-400 block text-xs">İşe giriş</span>
                 <span className="font-semibold text-gray-800">{employee.hire_date}</span>
               </div>
+              {currentSalary != null && (
+                <div>
+                  <span className="text-gray-400 block text-xs">Güncel Brüt Maaş</span>
+                  <span className="font-semibold text-gray-800">{salaryFormatter.format(currentSalary)}</span>
+                </div>
+              )}
               {!isStandardEmployee && (
                 <div>
                   <span className="text-gray-400 block text-xs">Kalan izin</span>
@@ -335,11 +355,36 @@ export default function EmployeeDetailModal({
                     className="mt-1 w-full px-3 py-1.5 border rounded-lg"
                   />
                 </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3">
+                  <label className="text-xs font-medium text-gray-700">
+                    Yeni Brüt Maaş (TL)
+                    <input
+                      type="number"
+                      min="0.01"
+                      max="9999999999.99"
+                      step="0.01"
+                      value={form.salary}
+                      onChange={(e) => setForm({ ...form, salary: e.target.value })}
+                      className="mt-1 w-full px-3 py-1.5 border rounded-lg"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-gray-700">
+                    Geçerlilik Tarihi (boşsa bugün)
+                    <input
+                      type="date"
+                      min={employee.hire_date}
+                      value={form.salary_effective_date}
+                      onChange={(e) => setForm({ ...form, salary_effective_date: e.target.value })}
+                      className="mt-1 w-full px-3 py-1.5 border rounded-lg"
+                    />
+                  </label>
+                </div>
                 <label className="block text-xs font-medium text-gray-700">
-                  Değişiklik Gerekçesi (Departman veya unvan değişiyorsa zorunlu)
+                  Değişiklik Gerekçesi (maaş, departman veya unvan değişiyorsa zorunlu)
                   <input
                     value={form.reason}
-                    placeholder="Örn: Terfi / departman transferi"
+                    maxLength={500}
+                    placeholder="Örn: Yıllık maaş artışı"
                     onChange={(e) => setForm({ ...form, reason: e.target.value })}
                     className="mt-1 w-full px-3 py-1.5 border rounded-lg"
                   />
@@ -458,7 +503,7 @@ export default function EmployeeDetailModal({
               salaryHistory.map((row) => (
                 <div key={row.id} className="p-3 bg-gray-50 rounded-lg border border-gray-200">
                   <div className="flex justify-between font-semibold text-gray-800">
-                    <span>{Number(row.amount).toLocaleString('tr-TR')} TL</span>
+                    <span>{salaryFormatter.format(row.amount)}</span>
                     <span className="text-xs text-gray-500">{row.effective_date}</span>
                   </div>
                   <p className="text-xs text-gray-600 mt-1">{row.reason}</p>

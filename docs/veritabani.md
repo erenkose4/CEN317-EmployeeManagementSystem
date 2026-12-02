@@ -4,13 +4,13 @@ FastAPI uygulaması PostgreSQL 16 kullanır. Docker Compose veritabanını bilgi
 
 ## Veriler ve ilişkiler
 
-[Tablo ilişkileri](er-diagram.mermaid) çalışan, departman, izin ve değerlendirme tablolarının bağlantılarını gösterir. Flyway `database/migrations` altındaki V1–V7 migration'larını uygular.
+[Tablo ilişkileri](er-diagram.mermaid) çalışan, departman, izin ve değerlendirme tablolarının bağlantılarını gösterir. Flyway `database/migrations` altındaki migration'ları sırayla uygular.
 
 - Her çalışanın temel çalışan rolü vardır. Departmana atanan yöneticinin hesabı aktif ve rolü uygun olmalıdır. Çalışan bulunan sistemde en az bir aktif sistem yöneticisi kalır.
 - Yıllık izin gönderimindeki kesinti, ret veya iptaldeki iade ve ek izin hakkı çalışanın bakiyesiyle aynı işlemde kaydedilir. Hareketler işlem türünü, gün farkını, yeni bakiyeyi ve uygulama işlemlerinde sorumlu kişiyi gösterir.
 - Eski çalışanların ilk hareketi, geçiş anındaki izin bakiyesidir. Önceki hareketlerin ayrıntısı bilinmiyor. Eski performans kayıtları için eksik dönemler kapalı olarak eklenir. Bu dönemlerin son tarihi, ilgili kayıtlardaki son güncellemeden alınır.
 - Maaş, görev, izin hakkı ve işlem geçmişi sonradan düzenlemeye veya silmeye kapalıdır. Yayınlanmış değerlendirmeler kilitlenir. Taslak değerlendirme içeren dönem kapanamaz.
-- `v_leave_balance_reconciliation` hareketlerin toplamını kullanılabilir bakiye ile karşılaştırır. `v_current_salaries` geçerlilik tarihine göre güncel ücreti verir.
+- `v_leave_balance_reconciliation` hareketlerin toplamını kullanılabilir bakiye ile karşılaştırır. `v_current_salaries`, İstanbul saatine göre geçerli son maaş kaydını gösterir. Geçerli kayıt yoksa `employees.salary` başlangıç tutarı olarak kullanılır.
 
 FastAPI bağlantısı sınırlı yetkili `ems_app` hesabını kullanır. Şema kurulumunu Flyway, ayrı `ems` hesabıyla yürütür. Bağlantı ve gizli anahtar ayarları proje kökündeki `.env.example` dosyasında açıklanmıştır.
 

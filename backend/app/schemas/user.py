@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from pydantic import BaseModel, EmailStr
 
@@ -49,3 +50,7 @@ class UserOut(BaseModel):
     department: DepartmentOut | None = None
 
     model_config = {"from_attributes": True}
+
+
+class CurrentUserOut(UserOut):
+    salary: Decimal

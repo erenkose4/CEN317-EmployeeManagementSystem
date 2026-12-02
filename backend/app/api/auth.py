@@ -3,11 +3,12 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import salaries
 from app.audit import record_audit_event
 from app.deps import get_db, get_current_user
 from app.models.user import User
 from app.schemas.auth import LoginRequest, Token
-from app.schemas.user import UserOut
+from app.schemas.user import CurrentUserOut, UserOut
 from app.core.security import verify_password, create_access_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -71,10 +72,11 @@ def login_json(credentials: LoginRequest, db: Session = Depends(get_db)):
     db.commit()
     return issue_token(user)
 
-@router.get("/me", response_model=UserOut)
-def get_me(current_user: User = Depends(get_current_user)):
+@router.get("/me", response_model=CurrentUserOut)
+def get_me(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Giriş yapmış kullanıcının profil bilgilerini döner."""
-    return current_user
+    profile = UserOut.model_validate(current_user).model_dump()
+    return CurrentUserOut(**profile, salary=salaries.amount_on(db, current_user, salaries.today()))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

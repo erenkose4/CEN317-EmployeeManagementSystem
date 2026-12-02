@@ -3,9 +3,10 @@ from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.audit import record_audit_event
 from sqlalchemy.orm import Session, joinedload
 
+from app import salaries
+from app.audit import record_audit_event
 from app.core.security import hash_password
 from app.deps import (
     get_current_user,
@@ -15,6 +16,7 @@ from app.deps import (
     require_hr_or_admin,
 )
 from app.models.department import Department
+from app.models.history import SalaryHistory
 from app.models.role import Role
 from app.models.user import User
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
@@ -143,19 +145,14 @@ def create_employee(
     db.add(employee)
     try:
         db.flush()
-        db.execute(
-            text(
-                "INSERT INTO salary_history "
-                "(employee_id, amount, effective_date, reason, actor_id) "
-                "VALUES (:employee_id, :amount, :effective_date, :reason, :actor_id)"
-            ),
-            {
-                "employee_id": employee.id,
-                "amount": str(employee.salary),
-                "effective_date": employee.hire_date,
-                "reason": "İşe giriş ücreti",
-                "actor_id": current_user.id,
-            },
+        db.add(
+            SalaryHistory(
+                employee_id=employee.id,
+                amount=employee.salary,
+                effective_date=employee.hire_date,
+                reason="İşe giriş ücreti",
+                actor_id=current_user.id,
+            )
         )
         db.execute(
             text(
@@ -219,8 +216,8 @@ def update_employee(
             status_code=409,
             detail="Çalışan bilgileri değişmiş; güncel kaydı yeniden yükleyin",
         )
-    reason = updates.pop("reason", None)
-    for field in ("email", "password", "first_name", "last_name", "job_title"):
+    reason = (updates.pop("reason", None) or "").strip()
+    for field in ("email", "password", "first_name", "last_name", "job_title", "salary"):
         if field in updates and updates[field] is None:
             raise HTTPException(status_code=422, detail=f"{field} alanı null olamaz")
     if "department_id" in updates and updates["department_id"] is None:
@@ -237,6 +234,26 @@ def update_employee(
             status_code=422,
             detail="Departman veya pozisyon değişikliği için reason zorunludur",
         )
+
+    salary = updates.pop("salary", None)
+    salary_effective_date = updates.pop("salary_effective_date", None)
+    if salary_effective_date is not None and salary is None:
+        raise HTTPException(status_code=422, detail="Geçerlilik tarihi için maaş tutarı zorunludur")
+    salary_change = None
+    if salary is not None:
+        effective_date = salary_effective_date or salaries.today()
+        if effective_date < employee.hire_date:
+            raise HTTPException(status_code=422, detail="Maaşın geçerlilik tarihi işe girişten önce olamaz")
+        if salary != salaries.amount_on(db, employee, effective_date):
+            if not reason:
+                raise HTTPException(status_code=422, detail="Maaş değişikliği için gerekçe zorunludur")
+            salary_change = SalaryHistory(
+                employee_id=employee.id,
+                amount=salary,
+                effective_date=effective_date,
+                reason=reason,
+                actor_id=current_user.id,
+            )
 
     if "email" in updates:
         email = str(updates["email"])
@@ -288,7 +305,12 @@ def update_employee(
     for field, value in updates.items():
         setattr(employee, field, value)
     try:
+        if salary_change is not None:
+            # Changes to salary history also invalidate stale employee edits.
+            employee.version += 1
         db.flush()
+        if salary_change is not None:
+            db.add(salary_change)
         if changes_career:
             db.execute(
                 text(
@@ -310,7 +332,7 @@ def update_employee(
             category="EMPLOYEE",
             action="UPDATED",
             subject_id=employee.id,
-            description="Çalışan kaydı güncellendi",
+            description="Maaş değişikliği kaydedildi" if salary_change is not None else "Çalışan kaydı güncellendi",
         )
         db.commit()
     except StaleDataError:

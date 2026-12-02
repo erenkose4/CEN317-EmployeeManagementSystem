@@ -1,5 +1,6 @@
 import os
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("SECRET_KEY", "test-only-secret")
 
+from app import salaries
 from app.database import Base
 from app.deps import get_current_user, get_db
 from app.main import app
@@ -256,6 +258,89 @@ def test_salary_history_hr_can_see_anyone(history_api):
     actor["user"] = admin
     response = client.get(f"/history/salary/{other_employee.id}")
     _assert_salary_history(response, 1)
+
+
+def test_hr_can_update_salary_and_employee_can_read_current_amount(history_api, monkeypatch):
+    client, actor, employee, _, _, _, hr, _, _ = history_api
+    monkeypatch.setattr(salaries, "today", lambda: date(2026, 1, 10))
+    actor["user"] = hr
+    url = f"/employees/{employee.id}"
+    payload = {"expected_version": employee.version, "salary": "1400.50", "reason": " Yıllık zam "}
+
+    response = client.patch(url, json=payload)
+
+    assert response.status_code == 200
+    updated_version = response.json()["version"]
+    assert updated_version == payload["expected_version"] + 1
+    assert "salary" not in response.json()
+    history = client.get(f"/history/salary/{employee.id}").json()
+    assert Decimal(history["current_salary"]) == Decimal("1400.50")
+    new_entry, opening_entry = history["items"]
+    assert new_entry["effective_date"] == "2026-01-10"
+    assert new_entry["reason"] == "Yıllık zam"
+    assert new_entry["actor_id"] == hr.id
+    assert Decimal(opening_entry["amount"]) == Decimal("1000")
+    assert client.patch(url, json=payload).status_code == 409
+    assert client.patch(url, json={**payload, "expected_version": updated_version}).status_code == 200
+    assert client.get(f"/history/salary/{employee.id}").json()["total"] == 2
+
+    actor["user"] = employee
+    assert Decimal(client.get("/auth/me").json()["salary"]) == Decimal("1400.50")
+
+
+def test_scheduled_salary_changes_take_effect_on_date(history_api, monkeypatch):
+    client, actor, employee, _, _, _, hr, _, _ = history_api
+    monkeypatch.setattr(salaries, "today", lambda: date(2026, 1, 10))
+    actor["user"] = hr
+    url = f"/employees/{employee.id}"
+    payload = {"salary_effective_date": "2026-02-01", "reason": "Planlanan zam"}
+    for amount in ("1300.25", "1350.50"):
+        result = client.patch(url, json={**payload, "expected_version": employee.version, "salary": amount})
+        assert result.status_code == 200
+
+    history = client.get(f"/history/salary/{employee.id}").json()
+    assert Decimal(history["current_salary"]) == Decimal("1000")
+    assert [Decimal(row["amount"]) for row in history["items"]] == [
+        Decimal("1350.50"), Decimal("1300.25"), Decimal("1000"),
+    ]
+    actor["user"] = employee
+    assert Decimal(client.get("/auth/me").json()["salary"]) == Decimal("1000")
+    monkeypatch.setattr(salaries, "today", lambda: date(2026, 2, 1))
+    assert Decimal(client.get("/auth/me").json()["salary"]) == Decimal("1350.50")
+    actor["user"] = hr
+    assert Decimal(client.get(f"/history/salary/{employee.id}").json()["current_salary"]) == Decimal("1350.50")
+
+
+def test_only_hr_can_change_salary(history_api):
+    client, actor, employee, manager, _, _, hr, admin, _ = history_api
+    url = f"/employees/{employee.id}"
+    payload = {"expected_version": employee.version, "salary": "1400.00", "reason": "Zam"}
+    for user in (employee, manager, admin):
+        actor["user"] = user
+        assert client.patch(url, json=payload).status_code == 403
+    actor["user"] = manager
+    assert "salary" not in client.get(url).json()
+    actor["user"] = hr
+    assert client.get(f"/history/salary/{employee.id}").json()["total"] == 1
+
+
+@pytest.mark.parametrize("changes", [
+    {"salary": None},
+    {"salary": "0.00", "reason": "Zam"},
+    {"salary": "1400.001", "reason": "Zam"},
+    {"salary": "10000000000.00", "reason": "Zam"},
+    {"salary": "1400.00", "reason": "  "},
+    {"salary": "1400.00", "salary_effective_date": "2019-12-31", "reason": "Zam"},
+    {"salary_effective_date": "2026-02-01"},
+])
+def test_invalid_salary_changes_do_not_create_history(history_api, changes):
+    client, actor, employee, _, _, _, hr, _, _ = history_api
+    actor["user"] = hr
+
+    response = client.patch(f"/employees/{employee.id}", json={"expected_version": employee.version, **changes})
+
+    assert response.status_code == 422
+    assert client.get(f"/history/salary/{employee.id}").json()["total"] == 1
 
 
 def test_salary_history_employee_no_access(history_api):

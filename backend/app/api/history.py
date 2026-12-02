@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app import salaries
 from app.deps import get_current_user, get_db
 from app.models.department import Department
 from app.models.history import AuditEvent, SalaryHistory, CareerHistory
@@ -108,11 +109,13 @@ def get_salary_history(
     records = (
         db.query(SalaryHistory)
         .filter(SalaryHistory.employee_id == employee_id)
-        .order_by(SalaryHistory.effective_date.desc())
+        .order_by(SalaryHistory.effective_date.desc(), SalaryHistory.id.desc())
         .all()
     )
 
-    return SalaryHistoryList(items=records, total=len(records))
+    today = salaries.today()
+    current_salary = next((row.amount for row in records if row.effective_date <= today), employee.salary)
+    return SalaryHistoryList(items=records, total=len(records), current_salary=current_salary)
 
 
 @router.get(
