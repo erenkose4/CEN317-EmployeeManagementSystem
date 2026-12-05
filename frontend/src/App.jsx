@@ -64,7 +64,6 @@ export default function App() {
   const [notifications, setNotifications] = useState([]);
   const [activities, setActivities] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [deptLeaveStats, setDeptLeaveStats] = useState([]);
   const [monthlyTrend, setMonthlyTrend] = useState([]);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -164,11 +163,9 @@ export default function App() {
 
       if (canSeeAll) {
         jobs.push(
-          get('/dashboard/dept-leave-stats').then(setDeptLeaveStats),
           get('/dashboard/monthly-trend').then(setMonthlyTrend),
         );
       } else {
-        setDeptLeaveStats([]);
         setMonthlyTrend([]);
       }
 
@@ -281,7 +278,6 @@ export default function App() {
     setNotifications([]);
     setActivities([]);
     setSummary(null);
-    setDeptLeaveStats([]);
     setMonthlyTrend([]);
     navigate('/login', { replace: true });
   };
@@ -449,7 +445,6 @@ export default function App() {
                   requests={requests}
                   summary={summary}
                   roles={roles}
-                  deptLeaveStats={deptLeaveStats}
                   monthlyTrend={monthlyTrend}
                   showCharts
                 />

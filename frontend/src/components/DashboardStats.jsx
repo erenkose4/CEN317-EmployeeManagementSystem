@@ -23,7 +23,6 @@ export default function DashboardStats({
   requests,
   summary,
   roles = [],
-  deptLeaveStats = [],
   monthlyTrend = [],
   showCharts = false,
 }) {
@@ -205,25 +204,27 @@ export default function DashboardStats({
       {showCharts && (isHR || isAdmin) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-            <h3 className="text-base font-bold text-gray-800 mb-1">Departman Bazlı İzin Dağılımı</h3>
+            <h3 className="text-base font-bold text-gray-800 mb-1">
+              Departman Bazlı Ortalama Performans (%)
+            </h3>
             <p className="text-xs text-gray-500 mb-4">
-              Gönderilen aktif izin taleplerinin departmanlara göre toplamı
+              Yayımlanmış performans değerlendirmelerine göre departman ortalamaları
             </p>
-            {deptLeaveStats.length > 0 ? (
+            {deptPerfData.length > 0 ? (
               <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={deptLeaveStats} margin={{ top: 8, right: 16, left: -16, bottom: 8 }}>
+                  <BarChart data={deptPerfData} margin={{ top: 8, right: 16, left: -16, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
                     <XAxis dataKey="department" tick={{ fontSize: 11 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <Tooltip />
-                    <Bar dataKey="total" name="İzin Talebi" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                    <Tooltip formatter={(value) => [`%${value}`, 'Ortalama']} />
+                    <Bar dataKey="Ortalama" fill="#10B981" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             ) : (
               <p className="text-sm text-gray-500 py-12 text-center">
-                Henüz departman izin istatistiği bulunmuyor.
+                Henüz yayımlanmış performans değerlendirmesi bulunmuyor.
               </p>
             )}
           </section>
@@ -258,27 +259,6 @@ export default function DashboardStats({
             )}
           </section>
 
-          {deptPerfData.length > 0 && (
-            <section className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 lg:col-span-2">
-              <h3 className="text-base font-bold text-gray-800 mb-1">
-                Departman Bazlı Ortalama Performans (%)
-              </h3>
-              <p className="text-xs text-gray-500 mb-4">
-                Yayımlanmış performans değerlendirmelerine göre departman ortalamaları
-              </p>
-              <div className="h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={deptPerfData} margin={{ top: 8, right: 16, left: -16, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                    <XAxis dataKey="department" tick={{ fontSize: 12 }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
-                    <Tooltip formatter={(value) => [`%${value}`, 'Ortalama']} />
-                    <Bar dataKey="Ortalama" fill="#10B981" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-          )}
         </div>
       )}
 
