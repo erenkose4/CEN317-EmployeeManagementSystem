@@ -6,6 +6,7 @@ from app.deps import get_current_user, get_db, require_hr_or_admin
 from app.models.department import Department
 from app.models.leave_request import LeaveRequest
 from app.models.user import User
+from app.models.role import Role
 from app.schemas.dashboard import (
     AdminDashboardSummary,
     DepartmentLeaveStat,
@@ -44,7 +45,8 @@ def _average_performance(
         + performance_records.c.initiative_score
     )
     query = db.query(func.avg(record_score * 4.0)).filter(
-        performance_records.c.review_status == "PUBLISHED"
+        performance_records.c.review_status == "PUBLISHED",
+        performance_records.c.employee_id.in_(db.query(User.id).filter(~User.roles.any(Role.name == "SYSTEM_ADMIN"))),
     )
     if employee_id is not None:
         query = query.filter(performance_records.c.employee_id == employee_id)

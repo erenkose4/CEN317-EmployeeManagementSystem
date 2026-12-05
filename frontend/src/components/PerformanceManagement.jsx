@@ -62,7 +62,7 @@ export default function PerformanceManagement({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const defaultReviewee = canReview
-    ? visibleEmployees.find((item) => item.id !== currentUser.id)
+    ? visibleEmployees.find((item) => item.id !== currentUser.id && !item.roles?.some((role) => role.name === 'SYSTEM_ADMIN'))
     : null;
   const employeeId = selectedEmployeeId || String(defaultReviewee?.id || currentUser.id);
   const [records, setRecords] = useState([]);
@@ -201,6 +201,7 @@ export default function PerformanceManagement({
     });
 
   const isSelf = Number(employeeId) === currentUser.id;
+  const isAdminSubject = employee?.roles?.some((role) => role.name === 'SYSTEM_ADMIN') || (isSelf && isAdmin);
 
   return (
     <div className="space-y-6">
@@ -210,6 +211,7 @@ export default function PerformanceManagement({
         </p>
       )}
 
+      {isAdminSubject && <p className="p-3 bg-indigo-50 rounded-lg text-sm">Admin performans değerlendirmesi kapsamı dışındadır. Varsa eski kayıtlar yalnızca görüntülenebilir.</p>}
       {canManageCycles && (
         <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
           <h2 className="text-lg font-bold text-gray-800">Değerlendirme Dönemleri</h2>
@@ -400,7 +402,7 @@ export default function PerformanceManagement({
           </div>
         )}
 
-        {canReview && employee && !isSelf && (
+        {canReview && employee && !isSelf && !isAdminSubject && (
           <div className="mb-6 rounded-xl bg-gray-50 border border-gray-200 p-4">
             <h3 className="font-semibold text-gray-800 mb-3">
               Taslak Değerlendirme Oluştur · {employee.full_name}
@@ -538,7 +540,7 @@ export default function PerformanceManagement({
                     {record.comments && <p className="text-sm text-gray-700">{record.comments}</p>}
                   </div>
 
-                  {canReview && record.review_status === 'DRAFT' && !isEditing && (
+                  {canReview && !isAdminSubject && record.review_status === 'DRAFT' && !isEditing && (
                     <div className="flex items-center gap-2">
                       <button
                         type="button"

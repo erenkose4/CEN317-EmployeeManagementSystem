@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.deps import get_db, require_hr_or_admin
 from app.models.performance import PerformanceRecord
 from app.models.user import User
+from app.models.role import Role
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 Period = Literal["Q1", "Q2", "Q3", "Q4", "ANNUAL"]
@@ -32,6 +33,7 @@ def _report_rows(db: Session, year: int, period: Period, compare_year: int | Non
             PerformanceRecord.period_year == selected_year,
             PerformanceRecord.period_type == selected_period,
             PerformanceRecord.review_status == "PUBLISHED",
+            PerformanceRecord.employee.has(~User.roles.any(Role.name == "SYSTEM_ADMIN")),
         )
         if department_id is not None:
             query = query.filter(PerformanceRecord.department_id == department_id)

@@ -14,11 +14,14 @@ from app.deps import (
     require_admin,
     require_hr,
     require_hr_or_admin,
+    require_manager,
 )
 from app.models.department import Department
 from app.models.history import SalaryHistory
 from app.models.role import Role
 from app.models.user import User
+from app.permissions import require_salary_editor
+from app.ledger import set_ledger_operation
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
 from app.schemas.user import UserOut
 
@@ -59,7 +62,9 @@ def list_managed_department_employees(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not current_user.has_role("DEPARTMENT_MANAGER") or current_user.has_role("HR", "SYSTEM_ADMIN"):
+    if current_user.has_role("SYSTEM_ADMIN"):
+        return list_employees(db, current_user)
+    if not current_user.has_role("DEPARTMENT_MANAGER") or current_user.has_role("HR"):
         raise HTTPException(status_code=403, detail="Bu uç yalnızca departman yöneticileri içindir")
     manages_department = db.query(Department.id).filter(
         Department.id == current_user.department_id,
@@ -145,15 +150,16 @@ def create_employee(
     db.add(employee)
     try:
         db.flush()
-        db.add(
-            SalaryHistory(
-                employee_id=employee.id,
-                amount=employee.salary,
-                effective_date=employee.hire_date,
-                reason="İşe giriş ücreti",
-                actor_id=current_user.id,
+        if not employee.has_role("SYSTEM_ADMIN"):
+            db.add(
+                SalaryHistory(
+                    employee_id=employee.id,
+                    amount=employee.salary,
+                    effective_date=employee.hire_date,
+                    reason="İşe giriş ücreti",
+                    actor_id=current_user.id,
+                )
             )
-        )
         db.execute(
             text(
                 "INSERT INTO career_history "
@@ -193,23 +199,40 @@ def update_employee(
     employee_id: int,
     employee_data: EmployeeUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_hr_or_admin),
+    current_user: User = Depends(require_manager),
 ):
     updates = employee_data.model_dump(exclude_unset=True)
     query = db.query(User).options(joinedload(User.roles)).filter(User.id == employee_id)
-    if updates.get("department_id") is not None:
-        # Keep the pending-leave check and transfer in sync with leave submission.
-        query = query.populate_existing().with_for_update(of=User, key_share=True)
+    # Serialize salary, role and department changes with leave submissions.
+    query = query.populate_existing().with_for_update(of=User, key_share=True)
     employee = query.first()
     if employee is None:
         raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
 
-    if current_user.has_role("SYSTEM_ADMIN") and not current_user.has_role("HR"):
-        if set(updates) - {"expected_version", "role_names", "password"}:
-            raise HTTPException(
-                status_code=403,
-                detail="Sistem Admini yalnızca rol ve parola yönetebilir",
-            )
+    if not current_user.has_role("HR", "SYSTEM_ADMIN"):
+        require_salary_editor(db, current_user, employee)
+        if set(updates) - {"expected_version", "salary", "salary_effective_date", "reason"}:
+            raise HTTPException(status_code=403, detail="Yönetici yalnızca kendi departmanındaki İK maaşını değiştirebilir")
+    next_roles = set(updates.get("role_names") or employee.role_names)
+    was_admin = employee.has_role("SYSTEM_ADMIN")
+    will_be_admin = "SYSTEM_ADMIN" in next_roles
+    if will_be_admin and updates.get("salary") is not None:
+        raise HTTPException(status_code=422, detail="Sistem adminine maaş tanımlanamaz")
+    if was_admin and not will_be_admin:
+        if not current_user.has_role("SYSTEM_ADMIN"):
+            raise HTTPException(status_code=403, detail="Rol değiştirme yetkiniz yok")
+        if updates.get("salary") is None or updates.get("salary_effective_date") not in (None, salaries.today()):
+            raise HTTPException(status_code=422, detail="Admin rolü kaldırılırken bugün geçerli bir çalışan maaşı girilmelidir")
+    if will_be_admin and not was_admin:
+        pending = db.execute(text(
+            "SELECT 1 FROM leave_requests WHERE employee_id=:id AND ("
+            "status IN ('DRAFT','PENDING_MANAGER_APPROVAL','PENDING_HR_APPROVAL') "
+            "OR (status='APPROVED' AND end_date >= CURRENT_DATE)) "
+            "UNION ALL SELECT 1 FROM performance_records WHERE employee_id=:id AND review_status='DRAFT' "
+            "UNION ALL SELECT 1 FROM salary_history WHERE employee_id=:id AND effective_date > CURRENT_DATE LIMIT 1"
+        ), {"id": employee.id}).first()
+        if pending:
+            raise HTTPException(status_code=409, detail="Admin rolü vermeden önce açık izin/değerlendirmeleri ve ileri tarihli maaş planlarını tamamlayın")
     expected_version = updates.pop("expected_version")
     if employee.version != expected_version:
         raise HTTPException(
@@ -241,6 +264,9 @@ def update_employee(
         raise HTTPException(status_code=422, detail="Geçerlilik tarihi için maaş tutarı zorunludur")
     salary_change = None
     if salary is not None:
+        # A role change away from admin must supply the new employee salary.
+        if not (was_admin and not will_be_admin and current_user.has_role("SYSTEM_ADMIN")):
+            require_salary_editor(db, current_user, employee)
         effective_date = salary_effective_date or salaries.today()
         if effective_date < employee.hire_date:
             raise HTTPException(status_code=422, detail="Maaşın geçerlilik tarihi işe girişten önce olamaz")
@@ -301,6 +327,14 @@ def update_employee(
             )
         employee.password_hash = hash_password(updates.pop("password"))
         employee.auth_version += 1
+
+    if will_be_admin:
+        employee.salary = None
+        if not was_admin:
+            set_ledger_operation(db, current_user.id, "ADMIN_ROLE_ASSIGNED")
+            employee.annual_leave_balance = 0
+    elif was_admin:
+        employee.salary = salary
 
     for field, value in updates.items():
         setattr(employee, field, value)

@@ -69,8 +69,8 @@ def _seed_users(db):
     hr_admin = User(
         employee_number=f"PH{suffix}", first_name="PG", last_name="Auditor",
         email=f"pg-hr-{suffix}@example.test", password_hash="test-hash", job_title="HR",
-        department_id=department.id, hire_date=date(2020, 1, 1), salary=Decimal("1000"),
-        annual_leave_balance=5, roles=[roles["EMPLOYEE"], roles["HR"], roles["SYSTEM_ADMIN"]],
+        department_id=department.id, hire_date=date(2020, 1, 1), salary=None,
+        annual_leave_balance=0, roles=[roles["EMPLOYEE"], roles["HR"], roles["SYSTEM_ADMIN"]],
     )
     employee = User(
         employee_number=f"PE{suffix}", first_name="PG", last_name="Employee",

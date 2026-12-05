@@ -33,7 +33,7 @@ class CareerHistoryItem(BaseModel):
 class SalaryHistoryList(BaseModel):
     items: list[SalaryHistoryItem]
     total: int
-    current_salary: Decimal
+    current_salary: Decimal | None
 
 
 class CareerHistoryList(BaseModel):

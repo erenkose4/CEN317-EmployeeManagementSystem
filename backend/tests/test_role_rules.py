@@ -1,0 +1,161 @@
+"""Regression tests for admin exemptions and department-scoped HR salaries."""
+from datetime import date, datetime, timezone
+
+import pytest
+from sqlalchemy import text
+
+from test_history import history_api  # noqa: F401 (shared fixture; sets test environment)
+from app.models import LeaveRequest, PerformanceRecord, Role, SalaryHistory, User
+
+
+def test_manager_can_change_only_managed_hr_salary(history_api):
+    client, actor, employee, manager, _, other_manager, hr, _, db = history_api
+    actor['user'] = other_manager
+    payload = {'expected_version': hr.version, 'salary': '3300.00', 'reason': 'Annual review'}
+    assert client.patch(f'/employees/{hr.id}', json=payload).status_code == 403
+    assert client.get(f'/history/salary/{hr.id}').status_code == 403
+    actor['user'] = manager
+    assert client.get(f'/history/salary/{hr.id}').status_code == 200
+    assert client.patch(f'/employees/{hr.id}', json=payload).status_code == 200
+    assert client.get(f'/history/salary/{hr.id}').json()['current_salary'] == '3300.00'
+    assert client.patch(f'/employees/{employee.id}', json={
+        **payload, 'expected_version': employee.version,
+    }).status_code == 403
+    assert client.patch(f'/employees/{hr.id}', json={
+        'expected_version': hr.version, 'job_title': 'Changed', 'reason': 'Change',
+    }).status_code == 403
+    department = hr.department
+    department.manager_id = None
+    db.commit()
+    assert client.patch(f'/employees/{hr.id}', json={
+        **payload, 'expected_version': hr.version,
+    }).status_code == 403
+
+
+def test_hr_cannot_change_own_or_another_hr_salary(history_api):
+    client, actor, _, manager, _, _, hr, _, db = history_api
+    actor['user'] = hr
+    for extra_manager_role in (False, True):
+        if extra_manager_role:
+            hr.roles.append(db.query(Role).filter_by(name='DEPARTMENT_MANAGER').one())
+            hr.department.manager_id = hr.id
+            db.commit()
+        assert client.patch(f'/employees/{hr.id}', json={
+            'expected_version': hr.version, 'salary': '3500', 'reason': 'Self raise',
+        }).status_code == 403
+    # A different HR account has no right to change HR pay without managing that department.
+    manager.roles = [db.query(Role).filter_by(name='HR').one()]
+    db.commit()
+    actor['user'] = manager
+    assert client.patch(f'/employees/{hr.id}', json={
+        'expected_version': hr.version, 'salary': '3600', 'reason': 'Peer raise',
+    }).status_code == 403
+
+
+def test_admin_can_update_hr_pay_and_employee_profile(history_api):
+    client, actor, employee, _, _, _, hr, admin, _ = history_api
+    actor['user'] = admin
+    assert client.patch(f'/employees/{hr.id}', json={
+        'expected_version': hr.version, 'salary': '4000.00', 'reason': 'Annual review',
+    }).status_code == 200
+    response = client.patch(f'/employees/{employee.id}', json={
+        'expected_version': employee.version, 'first_name': 'Updated',
+    })
+    assert response.status_code == 200
+    assert response.json()['first_name'] == 'Updated'
+
+
+@pytest.mark.parametrize('role', ['EMPLOYEE', 'HR', 'DEPARTMENT_MANAGER', 'SYSTEM_ADMIN'])
+def test_admin_can_create_every_employee_role(history_api, role):
+    client, actor, employee, _, _, _, _, admin, db = history_api
+    actor['user'] = admin
+    response = client.post('/employees/', json={
+        'employee_number': 'NEW001', 'email': 'new@example.com', 'password': 'Initial123!',
+        'first_name': 'New', 'last_name': 'Person', 'job_title': 'Specialist',
+        'department_id': employee.department_id, 'hire_date': '2020-01-01',
+        'role_names': [role], 'salary': None if role == 'SYSTEM_ADMIN' else '5000.00',
+    })
+    assert response.status_code == 201, response.text
+    created = db.get(User, response.json()['id'])
+    assert created.has_role(role)
+    assert created.has_role('EMPLOYEE')
+    if role == 'SYSTEM_ADMIN':
+        assert created.salary is None
+        assert created.annual_leave_balance == 0
+        assert db.query(SalaryHistory).filter_by(employee_id=created.id).count() == 0
+
+
+def test_admin_has_no_current_salary_even_with_historical_salary(history_api):
+    client, actor, _, _, _, _, hr, admin, db = history_api
+    actor['user'] = admin
+    assert client.get('/auth/me').json()['salary'] is None
+    assert client.get(f'/history/salary/{admin.id}').json()['current_salary'] is None
+    for editor in (hr, admin):
+        actor['user'] = editor
+        response = client.patch(f'/employees/{admin.id}', json={
+            'expected_version': admin.version, 'salary': '6000.00', 'reason': 'Forbidden',
+        })
+        assert response.status_code in (403, 422)
+    assert db.query(SalaryHistory).filter_by(employee_id=admin.id).count() == 0
+
+
+@pytest.mark.parametrize('submit', [False, True])
+def test_admin_cannot_request_leave_even_with_hr_and_employee_roles(history_api, submit):
+    client, actor, _, _, _, _, _, admin, db = history_api
+    admin.roles.extend(db.query(Role).filter(Role.name.in_(['HR', 'EMPLOYEE'])).all())
+    db.commit()
+    actor['user'] = admin
+    response = client.post('/api/me/leave-requests', params={'submit': submit}, json={
+        'leave_type': 'SICK', 'start_date': '2099-01-05', 'end_date': '2099-01-05',
+    })
+    assert response.status_code == 403
+    assert db.query(LeaveRequest).filter_by(employee_id=admin.id).count() == 0
+
+
+def test_admin_can_approve_both_stages_and_get_manager_queue(history_api):
+    client, actor, employee, _, _, _, _, admin, db = history_api
+    request = LeaveRequest(employee_id=employee.id, department_id=employee.department_id,
+        leave_type='SICK', start_date=date(2099, 1, 5), end_date=date(2099, 1, 5),
+        total_days=1, status='PENDING_MANAGER_APPROVAL', submitted_at=datetime.now(timezone.utc))
+    db.add(request)
+    db.commit()
+    actor['user'] = admin
+    assert client.get('/api/manager/leave-requests').status_code == 200
+    first = client.post(f'/api/leave-requests/{request.id}/manager-decision', json={'decision': 'APPROVE'})
+    assert first.status_code == 200
+    assert first.json()['status'] == 'PENDING_HR_APPROVAL'
+    final = client.post(f'/api/leave-requests/{request.id}/hr-decision', json={'decision': 'APPROVE'})
+    assert final.status_code == 200
+    assert final.json()['status'] == 'APPROVED'
+    assert final.json()['hr_reviewer_id'] == admin.id
+
+
+def test_admin_cannot_receive_new_or_updated_performance_review(history_api):
+    client, actor, _, manager, _, _, hr, admin, db = history_api
+    payload = dict(employee_id=admin.id, period_year=2099, period_type='Q1',
+        quality_score=3, productivity_score=3, teamwork_score=3, communication_score=3,
+        initiative_score=3, goals='Next quarter')
+    for reviewer in (manager, hr, admin):
+        actor['user'] = reviewer
+        assert client.post('/performance', json=payload).status_code == 403
+    record = PerformanceRecord(**payload, reviewer_id=hr.id, department_id=admin.department_id,
+                               review_status='DRAFT')
+    db.add(record)
+    db.commit()
+    actor['user'] = hr
+    assert client.patch(f'/performance/records/{record.id}', json={
+        'expected_version': record.version, 'quality_score': 5,
+    }).status_code == 403
+    assert client.post(f'/performance/records/{record.id}/publish').status_code == 403
+    actor['user'] = admin
+    assert client.get(f'/performance/records/{record.id}').status_code == 200
+
+
+def test_admin_cannot_be_granted_leave(history_api):
+    client, actor, _, _, _, _, _, admin, db = history_api
+    db.execute(text('CREATE TABLE leave_grants (id INTEGER PRIMARY KEY, employee_id INTEGER, grant_year INTEGER)'))
+    actor['user'] = admin
+    response = client.post('/leave-grants/', json={
+        'employee_id': admin.id, 'grant_year': 2099, 'days': 14, 'reason': 'Annual grant',
+    })
+    assert response.status_code == 403

@@ -49,8 +49,9 @@ function toEmployeeView(employee, history = []) {
     name: employee.full_name,
     role,
     department: employee.department?.name || '—',
-    leaveBalance: employee.annual_leave_balance,
-    performance,
+    department_id: employee.department?.id,
+    leaveBalance: role === 'Sistem Admini' ? null : employee.annual_leave_balance,
+    performance: role === 'Sistem Admini' ? null : performance,
   };
 }
 
@@ -477,7 +478,7 @@ export default function App() {
                 <EmployeeList
                   employees={employees}
                   currentUser={uiCurrentUser}
-                  canCreate={isHR}
+                  canCreate={isHrAdmin}
                   onOpenModal={() => setModalOpen(true)}
                   onSelectEmployee={setSelectedEmployee}
                 />

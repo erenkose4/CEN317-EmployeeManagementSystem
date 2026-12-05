@@ -15,6 +15,7 @@ from app.models.leave_request import LeaveRequest
 from app.models.notification import Notification
 from app.models.role import Role
 from app.models.user import User
+from app.permissions import require_non_admin
 from app.schemas.leave import LeaveDecisionInput, LeaveDraftCreate, LeaveRequestOut
 
 router = APIRouter()
@@ -155,7 +156,7 @@ def _notify_hr(db: Session, request: LeaveRequest, title: str, body: str) -> Non
     recipients = db.query(User.id).autoflush(False).filter(
         User.status == "ACTIVE",
         User.id != request.employee_id,
-        User.roles.any(Role.name == "HR"),
+        User.roles.any(Role.name.in_(("HR", "SYSTEM_ADMIN"))),
     )
     for (employee_id,) in recipients:
         _create_notification(db, employee_id, title, body)
@@ -203,6 +204,7 @@ def _set_status(request: LeaveRequest, new_status: str) -> None:
 
 
 def _submit_draft(db: Session, employee: User, request: LeaveRequest, days: int) -> None:
+    require_non_admin(employee, "izin talebi")
     if days <= 0:
         raise HTTPException(status_code=409, detail="Seçilen tarih aralığında iş günü yok")
     if request.leave_type == "ANNUAL" and employee.annual_leave_balance < days:
@@ -245,10 +247,12 @@ def create_draft(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    require_non_admin(current_user, "izin talebi")
     if submit:
         current_user = _lock_active_employee(db, current_user.id)
     else:
         _require_active(current_user)
+    require_non_admin(current_user, "izin talebi")
     if body.end_date < body.start_date:
         raise HTTPException(status_code=422, detail="Bitiş tarihi başlangıç tarihinden önce olamaz")
     if body.start_date < _local_date():
@@ -317,6 +321,11 @@ def list_manager_queue(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    if current_user.has_role("SYSTEM_ADMIN"):
+        requests = db.query(LeaveRequest).options(joinedload(LeaveRequest.employee)).filter(
+            LeaveRequest.status == "PENDING_MANAGER_APPROVAL"
+        ).order_by(LeaveRequest.id.desc()).all()
+        return [_to_out(request) for request in requests]
     if not current_user.has_role("DEPARTMENT_MANAGER"):
         raise HTTPException(status_code=403, detail="Bu uç yalnızca departman yöneticileri içindir")
     department = db.query(Department).filter(
@@ -397,9 +406,10 @@ def _decide(
     request = _load_request(db, request_id)
     if request.employee_id == actor.id:
         raise HTTPException(status_code=403, detail="Kendi izin talevinizi karara bağlayamazsınız")
+    require_non_admin(request.employee, "izin onayı")
     if stage == "MANAGER":
         manager = _manager_for(db, request.department_id)
-        if manager is None or manager.id != actor.id or not actor.has_role("DEPARTMENT_MANAGER"):
+        if not actor.has_role("SYSTEM_ADMIN") and (manager is None or manager.id != actor.id or not actor.has_role("DEPARTMENT_MANAGER")):
             raise HTTPException(status_code=403, detail="Bu talebin departman yöneticisi değilsiniz")
         if request.status != "PENDING_MANAGER_APPROVAL":
             raise HTTPException(status_code=409, detail="Talep yönetici kararı beklemiyor")
@@ -408,7 +418,7 @@ def _decide(
         request.manager_reviewed_at = datetime.now(ZoneInfo("Europe/Istanbul"))
         request.manager_comment = body.comment.strip() if body.comment and body.comment.strip() else None
     else:
-        if not actor.has_role("HR"):
+        if not actor.has_role("HR", "SYSTEM_ADMIN"):
             raise HTTPException(status_code=403, detail="İK yetkisi gereklidir")
         if request.status != "PENDING_HR_APPROVAL":
             raise HTTPException(status_code=409, detail="Talep İK kararı beklemiyor")

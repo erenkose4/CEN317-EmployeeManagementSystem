@@ -311,17 +311,20 @@ def test_scheduled_salary_changes_take_effect_on_date(history_api, monkeypatch):
     assert Decimal(client.get(f"/history/salary/{employee.id}").json()["current_salary"]) == Decimal("1350.50")
 
 
-def test_only_hr_can_change_salary(history_api):
+def test_hr_and_admin_can_change_employee_salary(history_api):
     client, actor, employee, manager, _, _, hr, admin, _ = history_api
     url = f"/employees/{employee.id}"
     payload = {"expected_version": employee.version, "salary": "1400.00", "reason": "Zam"}
-    for user in (employee, manager, admin):
+    for user in (employee, manager):
         actor["user"] = user
         assert client.patch(url, json=payload).status_code == 403
     actor["user"] = manager
     assert "salary" not in client.get(url).json()
     actor["user"] = hr
     assert client.get(f"/history/salary/{employee.id}").json()["total"] == 1
+    actor["user"] = admin
+    assert client.patch(url, json=payload).status_code == 200
+    assert client.get(f"/history/salary/{employee.id}").json()["current_salary"] == "1400.00"
 
 
 @pytest.mark.parametrize("changes", [

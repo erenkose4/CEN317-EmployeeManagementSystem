@@ -19,13 +19,9 @@ export default function EmployeeList({
   const canFilter = isAdmin || isHR || isDeptManagerOnly;
   const showLeaveBalanceColumn = !isStandardEmployee;
 
-  const visibleEmployees = employees.filter((emp) => {
-    if (isDeptManagerOnly) {
-      const empRoles = (emp.roles || []).map((r) => r.name);
-      if (empRoles.includes('HR')) return false;
-    }
-    return true;
-  });
+  // The API already limits managers to their assigned department.
+  // HR colleagues must remain visible so the manager can edit their salary.
+  const visibleEmployees = employees;
 
   const departments = [...new Set(visibleEmployees.map((employee) => employee.department).filter(Boolean))];
 
@@ -154,7 +150,7 @@ export default function EmployeeList({
                     </div>
                   </td>
                   {showLeaveBalanceColumn && (
-                    <td className="py-4 px-6 text-gray-600 font-medium">{emp.leaveBalance} gün</td>
+                    <td className="py-4 px-6 text-gray-600 font-medium">{emp.leaveBalance == null ? 'Kapsam dışı' : `${emp.leaveBalance} gün`}</td>
                   )}
                 </tr>
               ))

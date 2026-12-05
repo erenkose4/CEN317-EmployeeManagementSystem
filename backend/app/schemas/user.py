@@ -1,7 +1,8 @@
+from app.schemas.email import AccountEmail
 from datetime import date
 from decimal import Decimal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
 
 class RoleOut(BaseModel):
@@ -33,7 +34,7 @@ class DepartmentOut(BaseModel):
 class UserOut(BaseModel):
     id: int
     employee_number: str
-    email: EmailStr
+    email: AccountEmail
     first_name: str
     last_name: str
     full_name: str
@@ -53,4 +54,4 @@ class UserOut(BaseModel):
 
 
 class CurrentUserOut(UserOut):
-    salary: Decimal
+    salary: Decimal | None

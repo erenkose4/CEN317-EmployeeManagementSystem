@@ -1,7 +1,8 @@
-from pydantic import BaseModel, EmailStr
+from app.schemas.email import AccountEmail
+from pydantic import BaseModel
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
 
 class Token(BaseModel):

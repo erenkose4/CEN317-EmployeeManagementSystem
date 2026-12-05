@@ -157,7 +157,7 @@ export default function DashboardStats({
   const managerTeamChartData = useMemo(
     () =>
       employees
-        .filter((emp) => !(emp.roles || []).some((r) => r.name === 'HR'))
+        .filter((emp) => !(emp.roles || []).some((r) => ['HR', 'SYSTEM_ADMIN'].includes(r.name)))
         .map((emp) => ({
           name: emp.first_name || emp.name,
           Performans: emp.performance ?? 0,

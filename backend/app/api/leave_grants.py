@@ -7,6 +7,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.deps import get_current_user, get_db, require_hr_or_admin
 from app.ledger import set_ledger_operation
 from app.models.user import User
+from app.permissions import require_non_admin
 from app.schemas.leave_grant import LeaveGrantCreate
 
 router = APIRouter(prefix="/leave-grants", tags=["leave-grants"])
@@ -66,6 +67,7 @@ def create_leave_grant(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Çalışan bulunamadı",
             )
+        require_non_admin(employee, "izin hakkı tanımı")
         if not employee.is_active:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

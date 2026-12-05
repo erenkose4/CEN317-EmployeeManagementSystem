@@ -49,7 +49,7 @@ export default function LeaveRequest({
   const isManager =
     roles.includes('DEPARTMENT_MANAGER') && currentUser.department?.manager_id === currentUser.id;
   const canFilter = isAdmin || isHR || isManager;
-  const canRequest = roles.includes('EMPLOYEE');
+  const canRequest = !isAdmin && roles.includes('EMPLOYEE');
   const today = localDate();
 
   useEffect(() => {
@@ -199,7 +199,7 @@ export default function LeaveRequest({
               </div>
             </div>
           )}
-          {myGrants.length > 0 && (
+          {canRequest && myGrants.length > 0 && (
             <div className="bg-white p-4 rounded-xl border border-gray-200 text-xs">
               <h3 className="font-bold text-gray-800 mb-2">🎁 Yıllık İzin Hak Edişlerim</h3>
               <div className="space-y-1">
@@ -265,11 +265,10 @@ export default function LeaveRequest({
                 const isOwn = request.employee_id === currentUser.id;
                 const managerCanApprove =
                   !isOwn &&
-                  isManager &&
-                  request.department_id === currentUser.department.id &&
+                  (isAdmin || (isManager && request.department_id === currentUser.department.id)) &&
                   request.status === 'PENDING_MANAGER_APPROVAL';
-                const hrCanApprove = !isOwn && isHR && request.status === 'PENDING_HR_APPROVAL';
-                const canSubmit = isOwn && request.status === 'DRAFT';
+                const hrCanApprove = !isOwn && (isHR || isAdmin) && request.status === 'PENDING_HR_APPROVAL';
+                const canSubmit = canRequest && isOwn && request.status === 'DRAFT';
                 const canCancel =
                   isOwn &&
                   (['DRAFT', 'PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(

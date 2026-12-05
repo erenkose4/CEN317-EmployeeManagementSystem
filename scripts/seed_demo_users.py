@@ -94,8 +94,8 @@ def main() -> None:
                 job_title=job_title,
                 department_id=department_id,
                 hire_date=date(2024, 1, 1),
-                salary=50000 + index * 1000,
-                annual_leave_balance=14,
+                salary=None if "SYSTEM_ADMIN" in role_names else 50000 + index * 1000,
+                annual_leave_balance=0 if "SYSTEM_ADMIN" in role_names else 14,
                 roles=[roles[name] for name in role_names],
             )
             db.add(user)
@@ -111,7 +111,7 @@ def main() -> None:
                 effective_date=user.hire_date,
                 reason="İşe giriş ücreti",
             )
-            for user in users
+            for user in users if not user.has_role("SYSTEM_ADMIN")
         ])
         db.commit()
 

@@ -13,7 +13,9 @@ def today() -> date:
     return datetime.now(ZoneInfo("Europe/Istanbul")).date()
 
 
-def amount_on(db: Session, employee: User, effective_date: date) -> Decimal:
+def amount_on(db: Session, employee: User, effective_date: date) -> Decimal | None:
+    if employee.has_role("SYSTEM_ADMIN"):
+        return None
     amount = db.scalar(
         select(SalaryHistory.amount)
         .where(SalaryHistory.employee_id == employee.id, SalaryHistory.effective_date <= effective_date)

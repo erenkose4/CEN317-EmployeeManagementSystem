@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { get, patch, post } from '../api';
 
 export default function ManagementPanel({ departments = [], employees = [], roles = [], onRefresh }) {
-  const isHR = roles.includes('HR');
+  const isHR = roles.includes('HR') || roles.includes('SYSTEM_ADMIN');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -265,7 +265,7 @@ export default function ManagementPanel({ departments = [], employees = [], role
                 className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm"
               >
                 <option value="">Çalışan seçin</option>
-                {employees.map((emp) => (
+                {employees.filter((emp) => !emp.roles?.some((role) => role.name === 'SYSTEM_ADMIN')).map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.name} ({emp.department}) — Mevcut: {emp.leaveBalance} gün
                   </option>

@@ -59,7 +59,7 @@ class User(Base):
     hire_date = Column(Date, nullable=False)
     termination_date = Column(Date, nullable=True)
     status = Column(String(20), nullable=False, server_default="ACTIVE")
-    salary = Column(Numeric(12, 2), nullable=False)
+    salary = Column(Numeric(12, 2), nullable=True)
     annual_leave_balance = Column(Integer, nullable=False, server_default="14")
     auth_version = Column(BigInteger, nullable=False, server_default="0")
     phone = Column(String(30), nullable=False, server_default="")

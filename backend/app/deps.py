@@ -61,7 +61,7 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 
 
 def require_hr(current_user: User = Depends(get_current_user)) -> User:
-    if not current_user.has_role("HR"):
+    if not current_user.has_role("HR", "SYSTEM_ADMIN"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Bu işlem için İK yetkisi gereklidir",

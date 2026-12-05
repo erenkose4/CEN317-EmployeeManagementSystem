@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import salaries
+from app.permissions import manages_employee
 from app.deps import get_current_user, get_db
 from app.models.department import Department
 from app.models.history import AuditEvent, SalaryHistory, CareerHistory
@@ -58,7 +59,8 @@ def list_audit_events(
 def _can_view_salary(current_user: User, db: Session, employee_id: int) -> bool:
     if current_user.has_role("HR", "SYSTEM_ADMIN"):
         return True
-    return False
+    employee = db.query(User).filter(User.id == employee_id).first()
+    return employee is not None and employee.has_role("HR") and not employee.has_role("SYSTEM_ADMIN") and manages_employee(db, current_user, employee)
 
 
 def _can_view_career(current_user: User, db: Session, employee_id: int) -> bool | None:
@@ -98,7 +100,7 @@ def get_salary_history(
     if not _can_view_salary(current_user, db, employee_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Maaş geçmişine HR/SYSTEM_ADMIN yetkisi gereklidir",
+            detail="Bu çalışanın maaş geçmişini görüntüleme yetkiniz yok",
         )
 
     # Check if employee exists
@@ -113,8 +115,7 @@ def get_salary_history(
         .all()
     )
 
-    today = salaries.today()
-    current_salary = next((row.amount for row in records if row.effective_date <= today), employee.salary)
+    current_salary = salaries.amount_on(db, employee, salaries.today())
     return SalaryHistoryList(items=records, total=len(records), current_salary=current_salary)
 
 

@@ -11,6 +11,8 @@ from app.deps import get_current_user, get_db, require_hr_or_admin
 from app.models.department import Department
 from app.models.performance import PerformanceRecord, ReviewCycle
 from app.models.user import User
+from app.models.role import Role
+from app.permissions import require_non_admin
 from app.schemas.performance import (
     PerformanceCreate,
     PerformanceRecordOut,
@@ -117,6 +119,7 @@ def _require_record_editor(
     user: User,
     db: Session,
 ) -> None:
+    require_non_admin(record.employee, "performans değerlendirmesi")
     if user.id != record.reviewer_id and not user.has_role("HR", "SYSTEM_ADMIN"):
         raise HTTPException(
             status_code=403,
@@ -245,6 +248,7 @@ def close_review_cycle(
             PerformanceRecord.period_year == cycle.period_year,
             PerformanceRecord.period_type == cycle.period_type,
             PerformanceRecord.review_status == "DRAFT",
+            PerformanceRecord.employee.has(~User.roles.any(Role.name == "SYSTEM_ADMIN")),
         )
         .first()
         is not None
@@ -334,6 +338,7 @@ def create_performance_draft(
     employee = db.query(User).filter(User.id == body.employee_id).first()
     if employee is None or not employee.is_active:
         raise HTTPException(status_code=404, detail="Etkin çalışan bulunamadı")
+    require_non_admin(employee, "performans değerlendirmesi")
     if employee.id == current_user.id:
         raise HTTPException(status_code=403, detail="Kendi performansınızı değerlendiremezsiniz")
     _require_review_access(current_user, employee.department_id, db)
