@@ -37,8 +37,8 @@ export default function EmployeeModal({ isOpen, onClose, onAddEmployee, departme
         job_title: form.job_title.trim(),
         department_id: Number(form.department_id),
         hire_date: form.hire_date,
-        salary: Number(form.salary),
-        annual_leave_balance: Number(form.annual_leave_balance),
+        salary: isAdmin && form.role === 'SYSTEM_ADMIN' ? null : form.salary,
+        annual_leave_balance: isAdmin && form.role === 'SYSTEM_ADMIN' ? 0 : Number(form.annual_leave_balance),
         phone: form.phone.trim(),
         bio: form.bio.trim(),
         role_names: isAdmin && form.role !== 'EMPLOYEE' ? ['EMPLOYEE', form.role] : ['EMPLOYEE'],
@@ -83,7 +83,7 @@ export default function EmployeeModal({ isOpen, onClose, onAddEmployee, departme
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {fields.map(([name, label, type, placeholder, isReq]) => (
+          {fields.filter(([name]) => form.role !== 'SYSTEM_ADMIN' || !['salary', 'annual_leave_balance'].includes(name)).map(([name, label, type, placeholder, isReq]) => (
             <label key={name} className="text-sm font-medium text-gray-700">
               {label}
               <input
@@ -91,7 +91,7 @@ export default function EmployeeModal({ isOpen, onClose, onAddEmployee, departme
                 type={type}
                 required={isReq}
                 placeholder={placeholder}
-                min={type === 'number' ? '0' : undefined}
+                min={name === 'salary' ? '0.01' : type === 'number' ? '0' : undefined}
                 step={name === 'salary' ? '0.01' : undefined}
                 minLength={name === 'password' ? 8 : undefined}
                 maxLength={name === 'phone' ? 30 : undefined}
@@ -132,6 +132,7 @@ export default function EmployeeModal({ isOpen, onClose, onAddEmployee, departme
                 <option value="EMPLOYEE">Çalışan</option>
                 <option value="DEPARTMENT_MANAGER">Departman Yöneticisi</option>
                 <option value="HR">İnsan Kaynakları</option>
+                <option value="SYSTEM_ADMIN">Sistem Admini</option>
               </select>
             </label>
           )}
