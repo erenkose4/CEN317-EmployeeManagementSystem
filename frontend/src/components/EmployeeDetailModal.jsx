@@ -18,6 +18,7 @@ export default function EmployeeDetailModal({
   onClose,
   onUpdateEmployee,
   onSuspendEmployee,
+  personalView,
 }) {
   const [tab, setTab] = useState('profile');
   const [career, setCareer] = useState([]);
@@ -40,10 +41,11 @@ export default function EmployeeDetailModal({
     role_names: (employee?.roles || []).map((r) => r.name),
   }));
 
-  const {
-    isAdmin, isStandardEmployee, employeeIsAdmin, canEditProfile,
-    canEditSalary, canEdit, canSeeSalary,
-  } = employeePermissions(currentUser, employee, form.role_names);
+  const permissions = employeePermissions(currentUser, employee, form.role_names);
+  const { isAdmin, employeeIsAdmin, canEditProfile, canEditSalary } = permissions;
+  const showPersonalProfile = personalView || permissions.isStandardEmployee;
+  const canEdit = !showPersonalProfile && permissions.canEdit;
+  const canSeeSalary = !showPersonalProfile && permissions.canSeeSalary;
   const employeeId = employee?.id;
 
   useEffect(() => {
@@ -259,7 +261,7 @@ export default function EmployeeDetailModal({
                   <span className="font-semibold text-gray-800">{salaryFormatter.format(currentSalary)}</span>
                 </div>
               )}
-              {!isStandardEmployee && !employeeIsAdmin && (
+              {!showPersonalProfile && !employeeIsAdmin && (
                 <div>
                   <span className="text-gray-400 block text-xs">Kalan izin</span>
                   <span className="font-semibold text-gray-800">{employee.leaveBalance} gün</span>

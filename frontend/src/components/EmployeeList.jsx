@@ -6,6 +6,7 @@ export default function EmployeeList({
   currentUser,
   onSelectEmployee,
   canCreate,
+  personalView,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('Tümü');
@@ -14,10 +15,8 @@ export default function EmployeeList({
   const isAdmin = userRoles.includes('SYSTEM_ADMIN');
   const isHR = userRoles.includes('HR');
   const isDeptManagerOnly = userRoles.includes('DEPARTMENT_MANAGER') && !isHR && !isAdmin;
-  const isStandardEmployee = !isAdmin && !isHR && !isDeptManagerOnly;
-
-  const canFilter = isAdmin || isHR || isDeptManagerOnly;
-  const showLeaveBalanceColumn = !isStandardEmployee;
+  const canFilter = !personalView;
+  const showLeaveBalanceColumn = !personalView;
 
   // The API already limits managers to their assigned department.
   // HR colleagues must remain visible so the manager can edit their salary.
@@ -43,10 +42,10 @@ export default function EmployeeList({
       <div className="p-6 border-b border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="text-xl font-bold text-gray-800">
-            {isStandardEmployee ? 'Personel Profilim' : 'Personel Listesi'}
+            {personalView ? 'Personel Profilim' : 'Personel Listesi'}
           </h3>
           <p className="text-sm text-gray-500 mt-1">
-            {isStandardEmployee
+            {personalView
               ? 'Kendi personel profiliniz ve iletişim bilgileriniz'
               : isDeptManagerOnly
                 ? 'Yönettiğiniz departmandaki çalışanlar ve iletişim bilgileri'

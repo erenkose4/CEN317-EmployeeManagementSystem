@@ -2,11 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import Login from './Login';
 import Layout from './components/Layout';
-import EmployeeList from './components/EmployeeList';
+import EmployeesPage from './components/EmployeesPage';
 import LeaveRequest from './components/LeaveRequest';
 import DashboardStats from './components/DashboardStats';
-import EmployeeModal from './components/EmployeeModal';
-import EmployeeDetailModal from './components/EmployeeDetailModal';
 import ActivityLog from './components/ActivityLog';
 import PerformanceManagement from './components/PerformanceManagement';
 import ReportsPanel from './components/ReportsPanel';
@@ -16,6 +14,8 @@ import ManagementPanel from './components/ManagementPanel';
 import ProtectedRoute from './components/ProtectedRoute';
 import ToastContainer from './components/ToastContainer';
 import { clearToken, del, get, getToken, patch, post, setToken } from './api';
+
+const PERSONAL_PROFILE_ROLES = ['HR', 'DEPARTMENT_MANAGER'];
 
 const roleLabel = (roles = []) => {
   const names = roles.map((role) => role.name);
@@ -65,8 +65,6 @@ export default function App() {
   const [activities, setActivities] = useState([]);
   const [summary, setSummary] = useState(null);
   const [monthlyTrend, setMonthlyTrend] = useState([]);
-  const [selectedEmployee, setSelectedEmployee] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [pageError, setPageError] = useState('');
   const [toasts, setToasts] = useState([]);
@@ -93,6 +91,7 @@ export default function App() {
   const isHrAdmin = isHR || isAdmin;
   const isDeptManager = roles.includes('DEPARTMENT_MANAGER');
   const isStandardEmployee = !isAdmin && !isHR && !isDeptManager;
+  const canOpenPersonalProfile = PERSONAL_PROFILE_ROLES.some((role) => roles.includes(role));
   const canSeeActivityLog = isAdmin || isDeptManager;
 
   const unreadCount = notifications.filter((item) => !item.read_at).length;
@@ -100,6 +99,7 @@ export default function App() {
   const navItems = [
     { path: '/overview', label: '🏠 Genel Bakış' },
     { path: '/employees', label: isStandardEmployee ? '👤 Profilim' : '👤 Personel Listesi' },
+    ...(canOpenPersonalProfile ? [{ path: '/profile', label: '👤 Profilim' }] : []),
     { path: '/leave', label: '🏖️ İzin Talepleri' },
     { path: '/performance', label: '📈 Performans Yönetimi' },
     ...(isHrAdmin
@@ -381,6 +381,9 @@ export default function App() {
     role: roleLabel(currentUser.roles),
     rawRoles: roles,
   };
+  const ownEmployee = employees.find((employee) => employee.id === currentUser.id)
+    ?? toEmployeeView(currentUser);
+  const ownRequests = requests.filter((request) => request.employee_id === currentUser.id);
 
   return (
     <Layout onLogout={handleLogout} currentUser={uiCurrentUser}>
@@ -463,39 +466,33 @@ export default function App() {
           <Route
             path="/employees"
             element={
-              <div className="space-y-6">
-                <DashboardStats
-                  employees={employees}
-                  requests={requests}
-                  summary={summary}
-                  roles={roles}
-                />
-                <EmployeeList
-                  employees={employees}
+              <EmployeesPage
+                key={isStandardEmployee ? 'personal' : 'directory'}
+                personalView={isStandardEmployee}
+                currentUser={uiCurrentUser}
+                employees={employees}
+                requests={requests}
+                summary={summary}
+                departments={departments}
+                onAddEmployee={addEmployee}
+                onUpdateEmployee={updateEmployee}
+                onSuspendEmployee={suspendEmployee}
+              />
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute currentUser={uiCurrentUser} allowedRoles={PERSONAL_PROFILE_ROLES}>
+                <EmployeesPage
+                  personalView
                   currentUser={uiCurrentUser}
-                  canCreate={isHrAdmin}
-                  onOpenModal={() => setModalOpen(true)}
-                  onSelectEmployee={setSelectedEmployee}
-                />
-                <EmployeeModal
-                  isOpen={modalOpen}
-                  onClose={() => setModalOpen(false)}
-                  onAddEmployee={addEmployee}
+                  employees={[ownEmployee]}
+                  requests={ownRequests}
+                  summary={{ average_performance: ownEmployee.performance }}
                   departments={departments}
-                  isAdmin={isAdmin}
                 />
-                {selectedEmployee && (
-                  <EmployeeDetailModal
-                    key={selectedEmployee.id}
-                    employee={selectedEmployee}
-                    currentUser={uiCurrentUser}
-                    departments={departments}
-                    onClose={() => setSelectedEmployee(null)}
-                    onUpdateEmployee={updateEmployee}
-                    onSuspendEmployee={suspendEmployee}
-                  />
-                )}
-              </div>
+              </ProtectedRoute>
             }
           />
           <Route
