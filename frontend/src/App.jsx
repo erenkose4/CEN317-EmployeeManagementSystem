@@ -106,9 +106,9 @@ export default function App() {
       ? [
           { path: '/reports', label: '📊 Raporlar' },
           { path: '/management', label: '⚙️ Yönetim' },
-          { path: '/audit', label: '🧾 İşlem Geçmişi' },
         ]
       : []),
+    ...(isAdmin ? [{ path: '/audit', label: '🧾 İşlem Geçmişi' }] : []),
     { path: '/notifications', label: `🔔 Bildirimler${unreadCount ? ` (${unreadCount})` : ''}` },
   ];
 
@@ -547,7 +547,7 @@ export default function App() {
           <Route
             path="/audit"
             element={
-              <ProtectedRoute currentUser={uiCurrentUser} allowedRoles={['HR', 'SYSTEM_ADMIN']}>
+              <ProtectedRoute currentUser={uiCurrentUser} allowedRoles={['SYSTEM_ADMIN']}>
                 <AuditHistory />
               </ProtectedRoute>
             }

@@ -441,19 +441,19 @@ def test_career_history_nonexistent_employee(history_api):
     assert response.status_code == 404
 
 
-def test_audit_history_is_restricted_to_hr_and_admin(history_api):
-    client, actor, employee, manager, _, _, hr, admin, db = history_api
+def test_audit_history_is_restricted_to_admin(history_api):
+    client, actor, _, manager, _, _, hr, admin, _ = history_api
     assert client.get("/history/audit").status_code == 403
     actor["user"] = manager
     assert client.get("/history/audit").status_code == 403
     actor["user"] = hr
-    assert client.get("/history/audit").status_code == 200
+    assert client.get("/history/audit").status_code == 403
     actor["user"] = admin
     assert client.get("/history/audit").status_code == 200
 
 
 def test_audit_history_filters_paginates_and_omits_sensitive_fields(history_api):
-    client, actor, employee, manager, _, _, hr, admin, db = history_api
+    client, actor, employee, manager, _, _, _, admin, db = history_api
     db.add_all([
         AuditEvent(actor_id=manager.id, category="EMPLOYEE", action="CREATED", subject_id=employee.id,
                    description="Çalışan kaydı oluşturuldu"),
@@ -463,7 +463,7 @@ def test_audit_history_filters_paginates_and_omits_sensitive_fields(history_api)
                    description="Çalışan kaydı güncellendi"),
     ])
     db.commit()
-    actor["user"] = hr
+    actor["user"] = admin
 
     page = client.get("/history/audit?category=employee&subject_id=" + str(employee.id) + "&limit=1&offset=1")
     assert page.status_code == 200
@@ -481,8 +481,8 @@ def test_audit_history_filters_paginates_and_omits_sensitive_fields(history_api)
 
 
 def test_audit_history_validates_filters_and_pagination(history_api):
-    client, actor, _, _, _, _, hr, _, _ = history_api
-    actor["user"] = hr
+    client, actor, _, _, _, _, _, admin, _ = history_api
+    actor["user"] = admin
     assert client.get("/history/audit?limit=0").status_code == 422
     assert client.get("/history/audit?limit=101").status_code == 422
     assert client.get("/history/audit?actor_id=0").status_code == 422

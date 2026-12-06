@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import salaries
 from app.permissions import manages_employee
-from app.deps import get_current_user, get_db
+from app.deps import get_current_user, get_db, require_admin
 from app.models.department import Department
 from app.models.history import AuditEvent, SalaryHistory, CareerHistory
 from app.models.user import User
@@ -16,7 +16,6 @@ from app.schemas.history import (
     CareerHistoryList,
     AuditEventList,
 )
-from app.deps import require_hr_or_admin
 
 router = APIRouter(prefix="/history", tags=["history"])
 
@@ -32,7 +31,7 @@ def list_audit_events(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_hr_or_admin),
+    current_user: User = Depends(require_admin),
 ) -> AuditEventList:
     if from_date is not None and to_date is not None and from_date > to_date:
         raise HTTPException(status_code=422, detail="from_date must be on or before to_date")
