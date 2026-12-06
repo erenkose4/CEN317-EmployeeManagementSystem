@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import DashboardStats from './DashboardStats';
+import DashboardStats, { ProfileCharts } from './DashboardStats';
 import EmployeeDetailModal from './EmployeeDetailModal';
 import EmployeeList from './EmployeeList';
 import EmployeeModal from './EmployeeModal';
@@ -37,6 +37,12 @@ export default function EmployeesPage({
         onOpenModal={() => setModalOpen(true)}
         onSelectEmployee={setSelectedEmployee}
       />
+      {personalView && (
+        <ProfileCharts
+          performanceHistory={employees.find((employee) => employee.id === currentUser.id)?.performanceHistory}
+          requests={requests}
+        />
+      )}
       {canCreate && (
         <EmployeeModal
           isOpen={modalOpen}

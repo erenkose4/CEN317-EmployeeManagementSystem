@@ -446,7 +446,6 @@ export default function App() {
                   summary={summary}
                   roles={roles}
                   monthlyTrend={monthlyTrend}
-                  employeePerformanceHistory={ownEmployee.performanceHistory}
                   showCharts
                 />
 
@@ -466,8 +465,8 @@ export default function App() {
                 key={isStandardEmployee ? 'personal' : 'directory'}
                 personalView={isStandardEmployee}
                 currentUser={uiCurrentUser}
-                employees={employees}
-                requests={requests}
+                employees={isStandardEmployee ? [ownEmployee] : employees}
+                requests={isStandardEmployee ? ownRequests : requests}
                 summary={summary}
                 departments={departments}
                 onAddEmployee={addEmployee}

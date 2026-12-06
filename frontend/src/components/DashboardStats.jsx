@@ -95,19 +95,30 @@ function LeaveStatusChart({ requests, title, emptyMessage }) {
   );
 }
 
+export function ProfileCharts({ performanceHistory = [], requests }) {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <EmployeePerformanceChart history={performanceHistory} />
+      <LeaveStatusChart
+        requests={requests}
+        title="İzin Taleplerimin Durum Dağılımı"
+        emptyMessage="Grafikte gösterilecek izin talebiniz bulunmuyor."
+      />
+    </div>
+  );
+}
+
 export default function DashboardStats({
   employees,
   requests,
   summary,
   roles = [],
   monthlyTrend = [],
-  employeePerformanceHistory = [],
   showCharts = false,
 }) {
   const isAdmin = roles.includes('SYSTEM_ADMIN');
   const isHR = roles.includes('HR');
   const isManager = roles.includes('DEPARTMENT_MANAGER') && !isHR && !isAdmin;
-  const isEmployee = !isAdmin && !isHR && !isManager;
 
   const fallbackPending = requests.filter((request) => PENDING_LEAVE_STATUSES.includes(request.status)).length;
 
@@ -357,17 +368,6 @@ export default function DashboardStats({
             requests={requests}
             title="Departman İzin Talepleri Durum Dağılımı"
             emptyMessage="Henüz departman izin talebi kaydı yok."
-          />
-        </div>
-      )}
-
-      {showCharts && isEmployee && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <EmployeePerformanceChart history={employeePerformanceHistory} />
-          <LeaveStatusChart
-            requests={requests}
-            title="İzin Taleplerimin Durum Dağılımı"
-            emptyMessage="Grafikte gösterilecek izin talebiniz bulunmuyor."
           />
         </div>
       )}
