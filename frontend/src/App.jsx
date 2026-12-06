@@ -94,8 +94,6 @@ export default function App() {
   const canOpenPersonalProfile = PERSONAL_PROFILE_ROLES.some((role) => roles.includes(role));
   const canSeeActivityLog = isAdmin || isDeptManager;
 
-  const unreadCount = notifications.filter((item) => !item.read_at).length;
-
   const navItems = [
     { path: '/overview', label: '🏠 Genel Bakış' },
     { path: '/employees', label: isStandardEmployee ? '👤 Profilim' : '👤 Personel Listesi' },
@@ -109,7 +107,6 @@ export default function App() {
         ]
       : []),
     ...(isAdmin ? [{ path: '/audit', label: '🧾 İşlem Geçmişi' }] : []),
-    { path: '/notifications', label: `🔔 Bildirimler${unreadCount ? ` (${unreadCount})` : ''}` },
   ];
 
   const hydratePerformanceScores = useCallback(async (employeeList) => {
@@ -386,7 +383,12 @@ export default function App() {
   const ownRequests = requests.filter((request) => request.employee_id === currentUser.id);
 
   return (
-    <Layout onLogout={handleLogout} currentUser={uiCurrentUser}>
+    <Layout
+      currentUser={uiCurrentUser}
+      notifications={notifications}
+      onReadNotification={markRead}
+      onLogout={handleLogout}
+    >
       <div className="space-y-6">
         {pageError && (
           <div
@@ -458,8 +460,6 @@ export default function App() {
                     title={isAdmin ? 'Şirket Aktivite Akışı (Audit)' : 'Departman Aktivite Akışı'}
                   />
                 )}
-
-                <NotificationsPanel notifications={notifications.slice(0, 5)} onRead={markRead} />
               </div>
             }
           />

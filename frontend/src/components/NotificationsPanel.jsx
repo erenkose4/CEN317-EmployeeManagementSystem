@@ -8,11 +8,11 @@ export default function NotificationsPanel({ notifications, onRead }) {
         {notifications.map((notification) => (
           <article
             key={notification.id}
-            className={`px-6 py-4 flex items-start justify-between gap-4 ${
+            className={`px-6 py-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 ${
               notification.read_at ? 'bg-white' : 'bg-indigo-50/40'
             }`}
           >
-            <div>
+            <div className="min-w-0 flex-1 basis-44 wrap-break-word">
               <h3 className="font-semibold text-gray-900">{notification.title}</h3>
               <p className="text-sm text-gray-600 mt-1">{notification.body}</p>
               <time className="text-xs text-gray-400">
