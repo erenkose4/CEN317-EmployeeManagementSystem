@@ -9,8 +9,8 @@ import {
   Tooltip,
 } from 'recharts';
 import { get, patch, post } from '../api';
+import { PERFORMANCE_PERIODS, recordPercent } from '../performance';
 
-const periods = ['Q1', 'Q2', 'Q3', 'Q4', 'ANNUAL'];
 const scoreFields = [
   ['quality_score', 'İş kalitesi'],
   ['productivity_score', 'Verimlilik'],
@@ -18,16 +18,6 @@ const scoreFields = [
   ['communication_score', 'İletişim'],
   ['initiative_score', 'İnisiyatif'],
 ];
-
-function recordPercent(record) {
-  const sum =
-    record.quality_score +
-    record.productivity_score +
-    record.teamwork_score +
-    record.communication_score +
-    record.initiative_score;
-  return Math.round(sum * 4);
-}
 
 export default function PerformanceManagement({
   employees,
@@ -235,7 +225,7 @@ export default function PerformanceManagement({
                 onChange={(event) => setCycleForm({ ...cycleForm, period_type: event.target.value })}
                 className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm"
               >
-                {periods.map((period) => (
+                {PERFORMANCE_PERIODS.map((period) => (
                   <option key={period}>{period}</option>
                 ))}
               </select>

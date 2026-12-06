@@ -14,9 +14,86 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { PERFORMANCE_PERIODS } from '../performance';
 
 const MONTH_NAMES = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-const PIE_COLORS = ['#F59E0B', '#10B981', '#EF4444', '#6366F1'];
+const PENDING_LEAVE_STATUSES = ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'];
+const LEAVE_STATUS_GROUPS = [
+  { name: 'Beklemede', statuses: PENDING_LEAVE_STATUSES, color: '#F59E0B' },
+  { name: 'Onaylandı', statuses: ['APPROVED'], color: '#10B981' },
+  { name: 'Reddedildi', statuses: ['REJECTED'], color: '#EF4444' },
+];
+
+function EmployeePerformanceChart({ history }) {
+  const data = useMemo(
+    () => [...history]
+      .sort((a, b) => a.year - b.year || PERFORMANCE_PERIODS.indexOf(a.period) - PERFORMANCE_PERIODS.indexOf(b.period))
+      .map(({ year, period, score }) => ({
+        label: `${year} ${period === 'ANNUAL' ? 'Yıllık' : period}`,
+        score,
+      })),
+    [history],
+  );
+
+  return (
+    <section className="min-w-0 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+      <h3 className="text-base font-bold text-gray-800 mb-1">Dönemlere Göre Performansım (%)</h3>
+      <p className="text-xs text-gray-500 mb-4">Yayımlanmış değerlendirmelerden alınan dönem puanları</p>
+      {data.length > 0 ? (
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 16, left: -16, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} minTickGap={12} />
+              <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+              <Tooltip formatter={(value) => [`%${value}`, 'Performans']} />
+              <Bar dataKey="score" fill="#4F46E5" radius={[6, 6, 0, 0]} maxBarSize={48} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <p className="text-sm text-gray-500 py-10 text-center">
+          Henüz yayımlanmış performans değerlendirmesi bulunmuyor.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function LeaveStatusChart({ requests, title, emptyMessage }) {
+  const data = useMemo(
+    () => LEAVE_STATUS_GROUPS.map(({ name, statuses, color }) => ({
+      name,
+      color,
+      value: requests.filter((request) => statuses.includes(request.status)).length,
+    })).filter(({ value }) => value > 0),
+    [requests],
+  );
+
+  return (
+    <section className="min-w-0 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+      <h3 className="text-base font-bold text-gray-800 mb-1">{title}</h3>
+      <p className="text-xs text-gray-500 mb-4">
+        Bekleyen, onaylanan ve reddedilen izin taleplerinin oranı
+      </p>
+      {data.length > 0 ? (
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={data} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={75} label>
+                {data.map(({ name, color }) => <Cell key={name} fill={color} />)}
+              </Pie>
+              <Tooltip />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <p className="text-sm text-gray-500 py-10 text-center">{emptyMessage}</p>
+      )}
+    </section>
+  );
+}
 
 export default function DashboardStats({
   employees,
@@ -24,15 +101,15 @@ export default function DashboardStats({
   summary,
   roles = [],
   monthlyTrend = [],
+  employeePerformanceHistory = [],
   showCharts = false,
 }) {
   const isAdmin = roles.includes('SYSTEM_ADMIN');
   const isHR = roles.includes('HR');
   const isManager = roles.includes('DEPARTMENT_MANAGER') && !isHR && !isAdmin;
+  const isEmployee = !isAdmin && !isHR && !isManager;
 
-  const fallbackPending = requests.filter((r) =>
-    ['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(r.status),
-  ).length;
+  const fallbackPending = requests.filter((request) => PENDING_LEAVE_STATUSES.includes(request.status)).length;
 
   const avgPerfValue =
     summary?.average_performance != null ? `%${Math.round(summary.average_performance)}` : '—';
@@ -164,22 +241,6 @@ export default function DashboardStats({
     [employees],
   );
 
-  const managerLeavePieData = useMemo(() => {
-    const counts = { Beklemede: 0, Onaylandı: 0, Reddedildi: 0 };
-    requests.forEach((r) => {
-      if (['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(r.status)) {
-        counts.Beklemede += 1;
-      } else if (r.status === 'APPROVED') {
-        counts.Onaylandı += 1;
-      } else if (r.status === 'REJECTED') {
-        counts.Reddedildi += 1;
-      }
-    });
-    return Object.entries(counts)
-      .filter(([, val]) => val > 0)
-      .map(([name, value]) => ({ name, value }));
-  }, [requests]);
-
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -292,42 +353,22 @@ export default function DashboardStats({
               </p>
             )}
           </section>
+          <LeaveStatusChart
+            requests={requests}
+            title="Departman İzin Talepleri Durum Dağılımı"
+            emptyMessage="Henüz departman izin talebi kaydı yok."
+          />
+        </div>
+      )}
 
-          <section className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-            <h3 className="text-base font-bold text-gray-800 mb-1">
-              Departman İzin Talepleri Durum Dağılımı
-            </h3>
-            <p className="text-xs text-gray-500 mb-4">
-              Bekleyen, onaylanan ve reddedilen izin taleplerinin oranı
-            </p>
-            {managerLeavePieData.length > 0 ? (
-              <div className="h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={managerLeavePieData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={75}
-                      label
-                    >
-                      {managerLeavePieData.map((entry, idx) => (
-                        <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <p className="text-sm text-gray-500 py-10 text-center">
-                Henüz departman izin talebi kaydı yok.
-              </p>
-            )}
-          </section>
+      {showCharts && isEmployee && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <EmployeePerformanceChart history={employeePerformanceHistory} />
+          <LeaveStatusChart
+            requests={requests}
+            title="İzin Taleplerimin Durum Dağılımı"
+            emptyMessage="Grafikte gösterilecek izin talebiniz bulunmuyor."
+          />
         </div>
       )}
     </div>

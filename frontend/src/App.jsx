@@ -14,6 +14,7 @@ import ManagementPanel from './components/ManagementPanel';
 import ProtectedRoute from './components/ProtectedRoute';
 import ToastContainer from './components/ToastContainer';
 import { clearToken, del, get, getToken, patch, post, setToken } from './api';
+import { recordPercent } from './performance';
 
 const PERSONAL_PROFILE_ROLES = ['HR', 'DEPARTMENT_MANAGER'];
 
@@ -27,22 +28,15 @@ const roleLabel = (roles = []) => {
 
 function toEmployeeView(employee, history = []) {
   const role = roleLabel(employee.roles || []);
-  const published = history.filter((record) => record.review_status === 'PUBLISHED');
-  const performance = published.length
-    ? Math.round(
-        (published.reduce(
-          (sum, row) =>
-            sum +
-            row.quality_score +
-            row.productivity_score +
-            row.teamwork_score +
-            row.communication_score +
-            row.initiative_score,
-          0,
-        ) *
-          4) /
-          published.length,
-      )
+  const performanceHistory = role === 'Sistem Admini'
+    ? []
+    : history.filter((record) => record.review_status === 'PUBLISHED').map((record) => ({
+        year: record.period_year,
+        period: record.period_type,
+        score: recordPercent(record),
+      }));
+  const performance = performanceHistory.length
+    ? Math.round(performanceHistory.reduce((sum, record) => sum + record.score, 0) / performanceHistory.length)
     : null;
   return {
     ...employee,
@@ -51,7 +45,8 @@ function toEmployeeView(employee, history = []) {
     department: employee.department?.name || '—',
     department_id: employee.department?.id,
     leaveBalance: role === 'Sistem Admini' ? null : employee.annual_leave_balance,
-    performance: role === 'Sistem Admini' ? null : performance,
+    performance,
+    performanceHistory,
   };
 }
 
@@ -447,10 +442,11 @@ export default function App() {
 
                 <DashboardStats
                   employees={employees}
-                  requests={requests}
+                  requests={isStandardEmployee ? ownRequests : requests}
                   summary={summary}
                   roles={roles}
                   monthlyTrend={monthlyTrend}
+                  employeePerformanceHistory={ownEmployee.performanceHistory}
                   showCharts
                 />
 
