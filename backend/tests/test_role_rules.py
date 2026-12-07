@@ -65,6 +65,46 @@ def test_admin_can_update_hr_pay_and_employee_profile(history_api):
     assert response.json()['first_name'] == 'Updated'
 
 
+def test_admin_accounts_are_hidden_from_non_admin_employee_views(history_api):
+    client, actor, employee, manager, other_employee, _, hr, admin, db = history_api
+    admin.roles.extend(db.query(Role).filter(Role.name.in_(['EMPLOYEE', 'HR'])).all())
+    db.commit()
+
+    actor['user'] = hr
+    response = client.get('/employees/')
+    assert response.status_code == 200
+    visible_ids = {entry['id'] for entry in response.json()}
+    assert {employee.id, manager.id, hr.id, other_employee.id} <= visible_ids
+    assert admin.id not in visible_ids
+    assert client.patch(f'/employees/{admin.id}', json={
+        'expected_version': admin.version, 'first_name': 'Changed',
+    }).status_code == 403
+
+    actor['user'] = manager
+    response = client.get('/employees/department')
+    assert response.status_code == 200
+    assert {entry['id'] for entry in response.json()} == {employee.id, manager.id, hr.id}
+
+    admin_endpoints = [
+        f'/employees/{admin.id}',
+        f'/history/career/{admin.id}',
+        f'/history/salary/{admin.id}',
+        f'/performance/employees/{admin.id}',
+        f'/reports/performance?year=2025&period=Q1&employee_id={admin.id}',
+    ]
+    for user in (employee, manager, hr):
+        actor['user'] = user
+        for endpoint in admin_endpoints:
+            assert client.get(endpoint).status_code == 403
+
+    actor['user'] = admin
+    response = client.get('/employees/')
+    assert response.status_code == 200
+    assert admin.id in {entry['id'] for entry in response.json()}
+    for endpoint in admin_endpoints:
+        assert client.get(endpoint).status_code == 200
+
+
 @pytest.mark.parametrize('role', ['EMPLOYEE', 'HR', 'DEPARTMENT_MANAGER', 'SYSTEM_ADMIN'])
 def test_admin_can_create_every_employee_role(history_api, role):
     client, actor, employee, _, _, _, _, admin, db = history_api

@@ -200,7 +200,7 @@ def test_hr_and_admin_summaries(dashboard_api):
     hr_summary = client.get("/dashboard/summary")
     assert hr_summary.status_code == 200
     assert hr_summary.json() == {
-        "total_employees": 5,
+        "total_employees": 4,
         "hr_pending_approvals": 1,
         "average_performance": 80.0,
     }

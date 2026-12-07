@@ -83,7 +83,9 @@ def get_summary(
 
     if current_user.has_role("HR"):
         return HRDashboardSummary(
-            total_employees=db.query(User).filter(User.status == "ACTIVE").count(),
+            total_employees=db.query(User)
+            .filter(User.status == "ACTIVE", ~User.roles.any(Role.name == "SYSTEM_ADMIN"))
+            .count(),
             hr_pending_approvals=db.query(LeaveRequest)
             .filter(LeaveRequest.status == "PENDING_HR_APPROVAL")
             .count(),

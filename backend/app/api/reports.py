@@ -11,6 +11,7 @@ from app.deps import get_db, require_hr_or_admin
 from app.models.performance import PerformanceRecord
 from app.models.role import Role
 from app.models.user import User
+from app.permissions import require_employee_visibility
 from app.schemas.performance import PeriodType
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -27,7 +28,7 @@ def _report_rows(
     department_id: int | None = Query(default=None, gt=0),
     employee_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_hr_or_admin),
+    current_user: User = Depends(require_hr_or_admin),
 ) -> list[dict]:
     if compare_period is not None and compare_year is None:
         raise HTTPException(status_code=422, detail="compare_period requires compare_year")
@@ -37,6 +38,7 @@ def _report_rows(
         employee = db.get(User, employee_id)
         if employee is None:
             raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+        require_employee_visibility(current_user, employee)
         employee_fields = {
             "employee_id": employee.id,
             "employee_number": employee.employee_number,

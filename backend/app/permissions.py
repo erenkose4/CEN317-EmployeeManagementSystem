@@ -7,6 +7,11 @@ from app.models.department import Department
 from app.models.user import User
 
 
+def require_employee_visibility(actor: User, employee: User) -> None:
+    if employee.has_role("SYSTEM_ADMIN") and not actor.has_role("SYSTEM_ADMIN"):
+        raise HTTPException(status_code=403, detail="Bu personel kaydına erişim yetkiniz yok")
+
+
 def manages_employee(db: Session, actor: User, employee: User) -> bool:
     return (
         actor.has_role("DEPARTMENT_MANAGER")

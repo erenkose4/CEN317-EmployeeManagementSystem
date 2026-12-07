@@ -20,7 +20,7 @@ from app.models.department import Department
 from app.models.history import SalaryHistory
 from app.models.role import Role
 from app.models.user import User
-from app.permissions import require_salary_editor
+from app.permissions import require_employee_visibility, require_salary_editor
 from app.ledger import set_ledger_operation
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
 from app.schemas.user import UserOut
@@ -48,13 +48,14 @@ def list_employees(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_hr_or_admin),
 ):
-    return (
+    query = (
         db.query(User)
         .options(joinedload(User.roles), joinedload(User.department))
         .filter(User.status == "ACTIVE")
-        .order_by(User.id)
-        .all()
     )
+    if not current_user.has_role("SYSTEM_ADMIN"):
+        query = query.filter(~User.roles.any(Role.name == "SYSTEM_ADMIN"))
+    return query.order_by(User.id).all()
 
 
 @router.get("/department", response_model=list[UserOut])
@@ -75,7 +76,11 @@ def list_managed_department_employees(
     return (
         db.query(User)
         .options(joinedload(User.roles), joinedload(User.department))
-        .filter(User.department_id == current_user.department_id, User.status == "ACTIVE")
+        .filter(
+            User.department_id == current_user.department_id,
+            User.status == "ACTIVE",
+            ~User.roles.any(Role.name == "SYSTEM_ADMIN"),
+        )
         .order_by(User.id)
         .all()
     )
@@ -95,6 +100,7 @@ def get_employee(
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+    require_employee_visibility(current_user, employee)
     if current_user.has_role("EMPLOYEE") and not current_user.has_role(
         "HR", "SYSTEM_ADMIN", "DEPARTMENT_MANAGER"
     ):
@@ -208,6 +214,7 @@ def update_employee(
     employee = query.first()
     if employee is None:
         raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+    require_employee_visibility(current_user, employee)
 
     if not current_user.has_role("HR", "SYSTEM_ADMIN"):
         require_salary_editor(db, current_user, employee)

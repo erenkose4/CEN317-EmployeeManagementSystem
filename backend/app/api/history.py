@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import salaries
-from app.permissions import manages_employee
+from app.permissions import manages_employee, require_employee_visibility
 from app.deps import get_current_user, get_db, require_admin
 from app.models.department import Department
 from app.models.history import AuditEvent, SalaryHistory, CareerHistory
@@ -68,6 +68,7 @@ def _can_view_career(current_user: User, db: Session, employee_id: int) -> bool 
     employee = db.query(User).filter(User.id == employee_id).first()
     if employee is None:
         return None
+    require_employee_visibility(current_user, employee)
 
     if current_user.has_role("HR", "SYSTEM_ADMIN"):
         return True
@@ -106,6 +107,7 @@ def get_salary_history(
     employee = db.query(User).filter(User.id == employee_id).first()
     if employee is None:
         raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+    require_employee_visibility(current_user, employee)
 
     records = (
         db.query(SalaryHistory)

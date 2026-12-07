@@ -12,7 +12,7 @@ from app.models.department import Department
 from app.models.performance import PerformanceRecord, ReviewCycle
 from app.models.user import User
 from app.models.role import Role
-from app.permissions import require_non_admin
+from app.permissions import require_employee_visibility, require_non_admin
 from app.schemas.performance import (
     PerformanceCreate,
     PerformanceRecordOut,
@@ -71,6 +71,7 @@ def _require_open_cycle(db: Session, period_year: int, period_type: str) -> Revi
 
 
 def _require_view_access(user: User, employee: User, department_id: int, db: Session) -> None:
+    require_employee_visibility(user, employee)
     if user.id == employee.id or _can_review_department(user, department_id, db):
         return
     raise HTTPException(

@@ -53,7 +53,7 @@ function toEmployeeView(employee, history = []) {
 export default function App() {
   const navigate = useNavigate();
   const [currentUser, setCurrentUser] = useState(null);
-  const [employees, setEmployees] = useState([]);
+  const [employeeRecords, setEmployeeRecords] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [requests, setRequests] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -165,19 +165,19 @@ export default function App() {
         jobs.push(
           get('/employees/')
             .then(hydratePerformanceScores)
-            .then(setEmployees),
+            .then(setEmployeeRecords),
         );
       } else if (userIsDeptManager) {
         jobs.push(
           get('/employees/department')
             .then(hydratePerformanceScores)
-            .then(setEmployees),
+            .then(setEmployeeRecords),
         );
       } else {
         jobs.push(
           get(`/employees/${user.id}`)
             .then((item) => hydratePerformanceScores([item]))
-            .then(setEmployees),
+            .then(setEmployeeRecords),
         );
       }
 
@@ -216,7 +216,7 @@ export default function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       setCurrentUser(null);
-      setEmployees([]);
+      setEmployeeRecords([]);
       setRequests([]);
       setNotifications([]);
       setActivities([]);
@@ -265,7 +265,7 @@ export default function App() {
     }
     clearToken();
     setCurrentUser(null);
-    setEmployees([]);
+    setEmployeeRecords([]);
     setRequests([]);
     setNotifications([]);
     setActivities([]);
@@ -373,6 +373,9 @@ export default function App() {
     role: roleLabel(currentUser.roles),
     rawRoles: roles,
   };
+  const employees = isAdmin
+    ? employeeRecords
+    : employeeRecords.filter((employee) => !employee.roles?.some((role) => role.name === 'SYSTEM_ADMIN'));
   const ownEmployee = employees.find((employee) => employee.id === currentUser.id)
     ?? toEmployeeView(currentUser);
   const ownRequests = requests.filter((request) => request.employee_id === currentUser.id);
