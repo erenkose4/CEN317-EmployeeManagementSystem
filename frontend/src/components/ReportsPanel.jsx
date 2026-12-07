@@ -10,37 +10,38 @@ import {
   YAxis,
 } from 'recharts';
 import { download, get } from '../api';
+import { PERFORMANCE_PERIODS } from '../performance';
 
-const periods = ['Q1', 'Q2', 'Q3', 'Q4', 'ANNUAL'];
 const SERIES_COLORS = ['#4F46E5', '#10B981'];
 
-export default function ReportsPanel({ departments }) {
+export default function ReportsPanel({ departments, employees }) {
   const [filters, setFilters] = useState({
     year: new Date().getFullYear(),
     period: 'Q1',
     compare_year: '',
     compare_period: '',
     department_id: '',
+    employee_id: '',
   });
-  const [items, setItems] = useState([]);
+  const [report, setReport] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const params = () => {
-    const query = new URLSearchParams({ year: String(filters.year), period: filters.period });
-    if (filters.compare_year) query.set('compare_year', filters.compare_year);
-    if (filters.compare_year && filters.compare_period) {
-      query.set('compare_period', filters.compare_period);
-    }
-    if (filters.department_id) query.set('department_id', filters.department_id);
-    return query.toString();
-  };
+  const params = new URLSearchParams({ year: String(filters.year), period: filters.period });
+  if (filters.compare_year) params.set('compare_year', filters.compare_year);
+  if (filters.compare_year && filters.compare_period) params.set('compare_period', filters.compare_period);
+  if (filters.department_id) params.set('department_id', filters.department_id);
+  if (filters.employee_id) params.set('employee_id', filters.employee_id);
+  const query = params.toString();
+  const items = report?.query === query ? report.items : null;
+  const reportEmployees = employees.filter((employee) => !employee.roles.some((role) => role.name === 'SYSTEM_ADMIN'));
 
   const run = async () => {
     setBusy(true);
     setError('');
     try {
-      setItems((await get(`/reports/performance?${params()}`)).items);
+      const result = await get(`/reports/performance?${query}`);
+      setReport({ query, items: result.items });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -52,7 +53,8 @@ export default function ReportsPanel({ departments }) {
     setBusy(true);
     setError('');
     try {
-      await download(`/reports/performance/export.${type}?${params()}`, `performance-report.${type}`);
+      const filename = filters.employee_id ? `performance-report-employee-${filters.employee_id}` : 'performance-report';
+      await download(`/reports/performance/export.${type}?${query}`, `${filename}.${type}`);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -61,7 +63,7 @@ export default function ReportsPanel({ departments }) {
   };
 
   const competencyChartData = useMemo(() => {
-    if (items.length === 0) return [];
+    if (!items?.length) return [];
     const metrics = [
       ['quality_score', 'İş Kalitesi'],
       ['productivity_score', 'Verimlilik'],
@@ -83,7 +85,7 @@ export default function ReportsPanel({ departments }) {
       <div>
         <h2 className="text-xl font-bold text-gray-800">Performans Raporları</h2>
         <p className="text-sm text-gray-500 mt-1">
-          Yıl ve dönem sonuçlarını karşılaştırın, grafiksel inceleyin veya CSV/XLSX olarak indirin.
+          Dönem sonuçlarını çalışan veya departman bazında inceleyin, CSV ya da XLSX olarak indirin.
         </p>
       </div>
       {error && (
@@ -91,7 +93,7 @@ export default function ReportsPanel({ departments }) {
           {error}
         </p>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         <label className="text-sm font-medium text-gray-700">
           Yıl
           <input
@@ -110,7 +112,7 @@ export default function ReportsPanel({ departments }) {
             onChange={(event) => setFilters({ ...filters, period: event.target.value })}
             className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm"
           >
-            {periods.map((period) => (
+            {PERFORMANCE_PERIODS.map((period) => (
               <option key={period}>{period}</option>
             ))}
           </select>
@@ -136,8 +138,23 @@ export default function ReportsPanel({ departments }) {
             className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm disabled:bg-gray-100"
           >
             <option value="">Aynı dönem</option>
-            {periods.map((period) => (
+            {PERFORMANCE_PERIODS.map((period) => (
               <option key={period}>{period}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium text-gray-700">
+          Çalışan
+          <select
+            value={filters.employee_id}
+            onChange={(event) => setFilters({ ...filters, employee_id: event.target.value })}
+            className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm"
+          >
+            <option value="">Tüm çalışanlar</option>
+            {reportEmployees.map((employee) => (
+              <option key={employee.id} value={employee.id}>
+                {employee.name} · {employee.employee_number}
+              </option>
             ))}
           </select>
         </label>
@@ -181,8 +198,13 @@ export default function ReportsPanel({ departments }) {
         </button>
       </div>
 
-      {items.length > 0 && (
+      {items?.length > 0 && (
         <div className="space-y-5">
+          {items[0].employee_name && (
+            <h3 className="text-base font-bold text-gray-800">
+              {items[0].employee_name} · {items[0].employee_number}
+            </h3>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {items.map((row) => (
               <div
@@ -280,7 +302,7 @@ export default function ReportsPanel({ departments }) {
           </div>
         </div>
       )}
-      {items.length === 0 && (
+      {!items?.length && (
         <p className="text-sm text-gray-500">Henüz rapor yüklenmedi veya seçilen filtrelerde kayıt yok.</p>
       )}
     </section>

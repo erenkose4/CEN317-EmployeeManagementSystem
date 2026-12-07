@@ -522,7 +522,7 @@ export default function App() {
             path="/reports"
             element={
               <ProtectedRoute currentUser={uiCurrentUser} allowedRoles={['HR', 'SYSTEM_ADMIN']}>
-                <ReportsPanel departments={departments} />
+                <ReportsPanel departments={departments} employees={employees} />
               </ProtectedRoute>
             }
           />
