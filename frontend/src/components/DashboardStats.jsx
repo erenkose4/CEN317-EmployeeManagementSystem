@@ -115,6 +115,7 @@ export default function DashboardStats({
   roles = [],
   monthlyTrend = [],
   showCharts = false,
+  children,
 }) {
   const isAdmin = roles.includes('SYSTEM_ADMIN');
   const isHR = roles.includes('HR');
@@ -272,6 +273,8 @@ export default function DashboardStats({
           </div>
         ))}
       </div>
+
+      {children}
 
       {showCharts && (isHR || isAdmin) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

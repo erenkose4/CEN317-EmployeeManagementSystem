@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import Login from './Login';
 import Layout from './components/Layout';
 import EmployeesPage from './components/EmployeesPage';
+import EmployeeLeaveOverview from './components/EmployeeLeaveOverview';
 import LeaveRequest from './components/LeaveRequest';
 import DashboardStats from './components/DashboardStats';
 import ActivityLog from './components/ActivityLog';
@@ -14,6 +15,8 @@ import ManagementPanel from './components/ManagementPanel';
 import ProtectedRoute from './components/ProtectedRoute';
 import ToastContainer from './components/ToastContainer';
 import { clearToken, del, get, getToken, patch, post, setToken } from './api';
+import { leaveToday } from './leave';
+import { canRequestLeave } from './permissions';
 import { recordPercent } from './performance';
 
 const PERSONAL_PROFILE_ROLES = ['HR', 'DEPARTMENT_MANAGER'];
@@ -56,6 +59,7 @@ export default function App() {
   const [employeeRecords, setEmployeeRecords] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [upcomingHolidays, setUpcomingHolidays] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [activities, setActivities] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -88,6 +92,7 @@ export default function App() {
   const isStandardEmployee = !isAdmin && !isHR && !isDeptManager;
   const canOpenPersonalProfile = PERSONAL_PROFILE_ROLES.some((role) => roles.includes(role));
   const canSeeActivityLog = isAdmin || isDeptManager;
+  const canRequestOwnLeave = canRequestLeave(roles);
 
   const navItems = [
     { path: '/overview', label: '🏠 Genel Bakış' },
@@ -137,6 +142,15 @@ export default function App() {
           }
         }),
       ];
+
+      if (canRequestLeave(userRoles)) {
+        const today = leaveToday();
+        const end = new Date(today);
+        end.setUTCDate(end.getUTCDate() + 365);
+        jobs.push(
+          get(`/holidays/me?start_date=${today}&end_date=${end.toISOString().slice(0, 10)}`).then(setUpcomingHolidays),
+        );
+      }
 
       if (userIsAdmin) {
         jobs.push(
@@ -218,6 +232,7 @@ export default function App() {
       setCurrentUser(null);
       setEmployeeRecords([]);
       setRequests([]);
+      setUpcomingHolidays([]);
       setNotifications([]);
       setActivities([]);
       setSummary(null);
@@ -267,6 +282,7 @@ export default function App() {
     setCurrentUser(null);
     setEmployeeRecords([]);
     setRequests([]);
+    setUpcomingHolidays([]);
     setNotifications([]);
     setActivities([]);
     setSummary(null);
@@ -434,13 +450,23 @@ export default function App() {
                       {currentUser.phone ? ` · 📞 ${currentUser.phone}` : ''}
                     </p>
                   </div>
-                  <button
-                    disabled={busy}
-                    onClick={() => perform(() => refreshMeAndData(), 'Veriler güncellendi.')}
-                    className="px-4 py-2 text-sm font-medium border border-gray-300 hover:bg-gray-50 rounded-lg cursor-pointer"
-                  >
-                    Verileri Yenile
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      disabled={busy}
+                      onClick={() => perform(() => refreshMeAndData(), 'Veriler güncellendi.')}
+                      className="px-4 py-2 text-sm font-medium border border-gray-300 hover:bg-gray-50 rounded-lg cursor-pointer"
+                    >
+                      Verileri Yenile
+                    </button>
+                    {canRequestOwnLeave && (
+                      <Link
+                        to="/leave#new-leave-request"
+                        className="px-4 py-2 text-sm font-semibold border border-indigo-600 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                      >
+                        + Yeni İzin Talebi
+                      </Link>
+                    )}
+                  </div>
                 </section>
 
                 <DashboardStats
@@ -450,7 +476,9 @@ export default function App() {
                   roles={roles}
                   monthlyTrend={monthlyTrend}
                   showCharts
-                />
+                >
+                  {canRequestOwnLeave && <EmployeeLeaveOverview requests={ownRequests} holidays={upcomingHolidays} />}
+                </DashboardStats>
 
                 {canSeeActivityLog && (
                   <ActivityLog

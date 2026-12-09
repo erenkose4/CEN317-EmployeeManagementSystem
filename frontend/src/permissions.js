@@ -1,4 +1,8 @@
 // Display permissions use the same role and department rules as the API.
+export function canRequestLeave(roles) {
+  return roles.includes('EMPLOYEE') && !roles.includes('SYSTEM_ADMIN');
+}
+
 export function employeePermissions(currentUser, employee, selectedRoles) {
   const userRoles = currentUser?.rawRoles || currentUser?.roles?.map((role) => role.name) || [];
   const isAdmin = userRoles.includes('SYSTEM_ADMIN');
