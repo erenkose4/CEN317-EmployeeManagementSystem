@@ -1,26 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { get } from '../api';
-
-const leaveTypes = [
-  ['ANNUAL', 'Yıllık izin'],
-  ['SICK', 'Hastalık izni'],
-  ['UNPAID', 'Ücretsiz izin'],
-  ['EXCUSE', 'Mazeret izni'],
-];
-
-const statusMeta = {
-  DRAFT: { label: 'Taslak', cls: 'bg-gray-100 text-gray-700' },
-  PENDING_MANAGER_APPROVAL: { label: 'Yönetici Onayı Bekliyor', cls: 'bg-yellow-100 text-yellow-800' },
-  PENDING_HR_APPROVAL: { label: 'İK Onayı Bekliyor', cls: 'bg-blue-100 text-blue-800' },
-  APPROVED: { label: 'Onaylandı', cls: 'bg-green-100 text-green-800' },
-  REJECTED: { label: 'Reddedildi', cls: 'bg-red-100 text-red-800' },
-  CANCELLED: { label: 'İptal Edildi', cls: 'bg-gray-200 text-gray-600' },
-};
-
-function localDate() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
+import { LEAVE_TYPES, leaveStatusMeta, leaveToday, leaveTypeLabel } from '../leave';
+import { canRequestLeave } from '../permissions';
 
 export default function LeaveRequest({
   currentUser,
@@ -31,6 +13,8 @@ export default function LeaveRequest({
   onDecision,
   loading,
 }) {
+  const { hash } = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [leaveType, setLeaveType] = useState('ANNUAL');
@@ -49,11 +33,33 @@ export default function LeaveRequest({
   const isManager =
     roles.includes('DEPARTMENT_MANAGER') && currentUser.department?.manager_id === currentUser.id;
   const canFilter = isAdmin || isHR || isManager;
-  const canRequest = !isAdmin && roles.includes('EMPLOYEE');
-  const today = localDate();
+  const canRequest = canRequestLeave(roles);
+  // Approvers who can also request leave see their own requests and their staff's in separate tabs.
+  const showTabs = canFilter && canRequest;
+  const scope = !canRequest ? 'all' : !canFilter || searchParams.get('scope') === 'mine' ? 'mine' : 'team';
+  const showPersonnelSearch = scope !== 'mine';
+  const teamTitle = isHR || isAdmin ? 'Personel İzin Talepleri' : 'Ekibimin İzin Talepleri';
+  const today = leaveToday();
+
+  const canDecide = (request) => {
+    if (request.employee_id === currentUser.id) return null;
+    if (
+      request.status === 'PENDING_MANAGER_APPROVAL' &&
+      (isAdmin || (isManager && request.department_id === currentUser.department.id))
+    ) {
+      return 'manager';
+    }
+    if (request.status === 'PENDING_HR_APPROVAL' && (isHR || isAdmin)) return 'hr';
+    return null;
+  };
+
+  const selectScope = (nextScope) => {
+    setSearchParams(nextScope === 'mine' ? { scope: 'mine' } : {}, { replace: true });
+    setSearchQuery('');
+  };
 
   useEffect(() => {
-    const year = new Date().getFullYear();
+    const year = leaveToday().slice(0, 4);
     get(`/holidays/me?start_date=${year}-01-01&end_date=${year}-12-31`)
       .then(setHolidays)
       .catch(() => setHolidays([]));
@@ -62,9 +68,26 @@ export default function LeaveRequest({
       .catch(() => setMyGrants([]));
   }, []);
 
+  useEffect(() => {
+    if (hash !== '#new-leave-request' && hash !== '#leave-requests') return;
+    const heading = document.getElementById(hash.slice(1));
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
+  }, [hash, canRequest]);
+
+  const ownRequests = useMemo(
+    () => requests.filter((request) => request.employee_id === currentUser.id),
+    [requests, currentUser.id],
+  );
+  const teamRequests = useMemo(
+    () => requests.filter((request) => request.employee_id !== currentUser.id),
+    [requests, currentUser.id],
+  );
+  const scopedRequests = scope === 'mine' ? ownRequests : scope === 'team' ? teamRequests : requests;
+  const actionableCount = teamRequests.filter((request) => canDecide(request)).length;
   const filteredRequests = useMemo(
     () =>
-      requests.filter((req) => {
+      scopedRequests.filter((req) => {
         if (statusFilter === 'PENDING') {
           if (!['PENDING_MANAGER_APPROVAL', 'PENDING_HR_APPROVAL'].includes(req.status)) {
             return false;
@@ -72,13 +95,13 @@ export default function LeaveRequest({
         } else if (statusFilter !== 'ALL' && req.status !== statusFilter) {
           return false;
         }
-        if (canFilter && searchQuery.trim()) {
+        if (showPersonnelSearch && searchQuery.trim()) {
           const term = searchQuery.toLowerCase();
           if (!(req.employee_name || '').toLowerCase().includes(term)) return false;
         }
         return true;
       }),
-    [requests, statusFilter, canFilter, searchQuery],
+    [scopedRequests, statusFilter, showPersonnelSearch, searchQuery],
   );
 
   const createRequest = async (event) => {
@@ -120,7 +143,9 @@ export default function LeaveRequest({
       {canRequest && (
         <section className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 className="text-xl font-bold text-gray-800">Yeni İzin Talebi Oluştur</h2>
+            <h2 id="new-leave-request" tabIndex={-1} className="scroll-mt-24 text-xl font-bold text-gray-800">
+              Yeni İzin Talebi Oluştur
+            </h2>
             <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full">
               Mevcut Yıllık İzin Bakiyeniz: {currentUser?.annual_leave_balance ?? 0} gün
             </span>
@@ -134,7 +159,7 @@ export default function LeaveRequest({
                   onChange={(event) => setLeaveType(event.target.value)}
                   className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm outline-none"
                 >
-                  {leaveTypes.map(([value, label]) => (
+                  {LEAVE_TYPES.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>
@@ -218,9 +243,40 @@ export default function LeaveRequest({
       )}
 
       <section className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        {showTabs && (
+          <div role="tablist" aria-label="İzin talebi görünümü" className="flex gap-1 px-6 pt-4 border-b border-gray-200">
+            {[
+              ['team', teamTitle, teamRequests.length],
+              ['mine', 'Taleplerim', ownRequests.length],
+            ].map(([value, label, count]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={scope === value}
+                onClick={() => selectScope(value)}
+                className={`-mb-px flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 cursor-pointer transition-colors ${
+                  scope === value
+                    ? 'border-indigo-600 text-indigo-700'
+                    : 'border-transparent text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {label}
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{count}</span>
+                {value === 'team' && actionableCount > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                    {actionableCount} onay bekliyor
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="p-6 border-b border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-gray-800">İzin Talepleri Listesi</h2>
+            <h2 id="leave-requests" tabIndex={-1} className="scroll-mt-24 text-lg font-bold text-gray-800">
+              {scope === 'mine' ? 'İzin Taleplerim' : scope === 'team' ? teamTitle : 'İzin Talepleri Listesi'}
+            </h2>
             <p className="text-xs text-gray-500 mt-0.5">
               İki aşamalı onay süreci (Departman Yöneticisi → İnsan Kaynakları)
             </p>
@@ -232,13 +288,13 @@ export default function LeaveRequest({
               onChange={(e) => setStatusFilter(e.target.value)}
               className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white outline-none"
             >
-              <option value="ALL">Tüm Durumlar ({requests.length})</option>
+              <option value="ALL">Tüm Durumlar ({scopedRequests.length})</option>
               <option value="PENDING">Onay Bekleyenler</option>
               <option value="APPROVED">Onaylandı</option>
               <option value="REJECTED">Reddedildi</option>
               <option value="CANCELLED">İptal Edildi</option>
             </select>
-            {canFilter && (
+            {showPersonnelSearch && (
               <input
                 type="text"
                 value={searchQuery}
@@ -253,7 +309,7 @@ export default function LeaveRequest({
           <table className="w-full text-left text-sm border-collapse">
             <thead className="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase text-gray-500">
               <tr>
-                <th className="py-3 px-5">Talep Eden</th>
+                {scope !== 'mine' && <th className="py-3 px-5">Talep Eden</th>}
                 <th className="py-3 px-5">Tür & Süre</th>
                 <th className="py-3 px-5">Tarihler</th>
                 <th className="py-3 px-5">Durum & Not</th>
@@ -263,11 +319,7 @@ export default function LeaveRequest({
             <tbody className="divide-y divide-gray-200">
               {filteredRequests.map((request) => {
                 const isOwn = request.employee_id === currentUser.id;
-                const managerCanApprove =
-                  !isOwn &&
-                  (isAdmin || (isManager && request.department_id === currentUser.department.id)) &&
-                  request.status === 'PENDING_MANAGER_APPROVAL';
-                const hrCanApprove = !isOwn && (isHR || isAdmin) && request.status === 'PENDING_HR_APPROVAL';
+                const stage = canDecide(request);
                 const canSubmit = canRequest && isOwn && request.status === 'DRAFT';
                 const canCancel =
                   isOwn &&
@@ -275,25 +327,22 @@ export default function LeaveRequest({
                     request.status,
                   ) ||
                     (request.status === 'APPROVED' && request.start_date > today));
-                const badge = statusMeta[request.status] || {
-                  label: request.status,
-                  cls: 'bg-gray-100 text-gray-700',
-                };
+                const badge = leaveStatusMeta(request.status);
                 const reviewNote = request.hr_comment || request.manager_comment;
-                const stage = managerCanApprove ? 'manager' : 'hr';
 
                 return (
                   <tr key={request.id} className="hover:bg-gray-50/50">
-                    <td className="py-4 px-5 font-medium text-gray-900">
-                      {request.employee_name}
-                      {isOwn && (
-                        <span className="ml-2 text-xs text-indigo-600 font-normal">(Siz)</span>
-                      )}
-                    </td>
+                    {scope !== 'mine' && (
+                      <td className="py-4 px-5 font-medium text-gray-900">
+                        {request.employee_name}
+                        {isOwn && (
+                          <span className="ml-2 text-xs text-indigo-600 font-normal">(Siz)</span>
+                        )}
+                      </td>
+                    )}
                     <td className="py-4 px-5">
                       <span className="font-semibold text-gray-800">
-                        {leaveTypes.find(([value]) => value === request.leave_type)?.[1] ||
-                          request.leave_type}
+                        {leaveTypeLabel(request.leave_type)}
                       </span>
                       <div className="text-xs text-gray-400">{request.total_days} iş günü</div>
                     </td>
@@ -325,7 +374,7 @@ export default function LeaveRequest({
                           Gönder
                         </button>
                       )}
-                      {(managerCanApprove || hrCanApprove) && (
+                      {stage && (
                         <>
                           <button
                             disabled={loading}
@@ -367,8 +416,10 @@ export default function LeaveRequest({
               })}
               {filteredRequests.length === 0 && (
                 <tr>
-                  <td colSpan="5" className="py-10 text-center text-gray-500">
-                    Gösterilecek izin talebi bulunamadı.
+                  <td colSpan={scope === 'mine' ? 4 : 5} className="py-10 text-center text-gray-500">
+                    {scope === 'mine' && scopedRequests.length === 0
+                      ? 'Henüz bir izin talebiniz yok.'
+                      : 'Gösterilecek izin talebi bulunamadı.'}
                   </td>
                 </tr>
               )}
