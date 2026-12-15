@@ -7,6 +7,7 @@ from app.models.department import Department
 from app.models.leave_request import LeaveRequest
 from app.models.user import User
 from app.models.role import Role
+from app.permissions import manages_own_department
 from app.schemas.dashboard import (
     AdminDashboardSummary,
     DepartmentLeaveStat,
@@ -92,7 +93,7 @@ def get_summary(
             average_performance=_average_performance(db),
         )
 
-    if current_user.has_role("DEPARTMENT_MANAGER"):
+    if manages_own_department(db, current_user):
         pending_approvals = (
             db.query(LeaveRequest)
             .join(Department, Department.id == LeaveRequest.department_id)

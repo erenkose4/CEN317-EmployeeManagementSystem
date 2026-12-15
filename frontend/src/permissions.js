@@ -1,4 +1,21 @@
 // Display permissions use the same role and department rules as the API.
+// A manager role makes someone eligible for assignment. Team access starts on assignment.
+export function effectiveRoles(user) {
+  const roles = user?.roles?.map((role) => role.name) ?? [];
+  if (user?.id != null && user.department?.manager_id === user.id) return roles;
+  return roles.filter((role) => role !== 'DEPARTMENT_MANAGER');
+}
+
+export function managerCandidates(employees, departmentId) {
+  if (departmentId == null) return [];
+  return employees.filter((employee) =>
+    (employee.department_id ?? employee.department?.id) === departmentId &&
+    employee.is_active !== false &&
+    (employee.status == null || employee.status === 'ACTIVE') &&
+    employee.roles?.some((role) => role.name === 'DEPARTMENT_MANAGER'),
+  );
+}
+
 export function canRequestLeave(roles) {
   return roles.includes('EMPLOYEE') && !roles.includes('SYSTEM_ADMIN');
 }

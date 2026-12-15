@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { managerCandidates } from '../permissions';
 import { get, patch, post } from '../api';
 
 export default function ManagementPanel({ departments = [], employees = [], roles = [], onRefresh }) {
@@ -10,6 +11,7 @@ export default function ManagementPanel({ departments = [], employees = [], role
   const [deptForm, setDeptForm] = useState({ code: '', name: '', description: '' });
   const [editDeptId, setEditDeptId] = useState('');
   const [editDeptDetail, setEditDeptDetail] = useState(null);
+  const departmentRequest = useRef(0);
   const [holidays, setHolidays] = useState([]);
   const [holidayForm, setHolidayForm] = useState({ holiday_date: '', name: '' });
   const [grantForm, setGrantForm] = useState({
@@ -31,16 +33,17 @@ export default function ManagementPanel({ departments = [], employees = [], role
   }, [loadHolidays]);
 
   const loadDepartmentDetail = async (deptId) => {
+    const request = ++departmentRequest.current;
     setEditDeptId(deptId);
-    if (!deptId) {
-      setEditDeptDetail(null);
-      return;
-    }
+    setEditDeptDetail(null);
+    setError('');
+    setNotice('');
+    if (!deptId) return;
     try {
       const detail = await get(`/departments/${deptId}`);
-      setEditDeptDetail(detail);
+      if (request === departmentRequest.current) setEditDeptDetail(detail);
     } catch (err) {
-      setError(err.message);
+      if (request === departmentRequest.current) setError(err.message);
     }
   };
 
@@ -110,11 +113,7 @@ export default function ManagementPanel({ departments = [], employees = [], role
     }, 'Çalışana yıllık izin hakkı tanımlandı.');
   };
 
-  const deptManagers = employees.filter(
-    (emp) =>
-      emp.department?.id === editDeptDetail?.id &&
-      (emp.roles || []).some((r) => r.name === 'DEPARTMENT_MANAGER'),
-  );
+  const deptManagers = managerCandidates(employees, editDeptDetail?.id);
 
   return (
     <div className="space-y-6">
@@ -134,7 +133,7 @@ export default function ManagementPanel({ departments = [], employees = [], role
           <div>
             <h2 className="text-lg font-bold text-gray-800">Departman Yönetimi</h2>
             <p className="text-xs text-gray-500 mt-1">
-              Yeni departman ekleyin veya mevcut departmanlara yönetici atayın (yalnızca İK yetkisi).
+              Yeni departman ekleyin veya mevcut departmanlara yönetici atayın (İK veya sistem admini).
             </p>
           </div>
 
@@ -181,6 +180,7 @@ export default function ManagementPanel({ departments = [], employees = [], role
             <label className="block text-xs font-medium text-gray-700 max-w-xs">
               Güncellenecek Departmanı Seçin
               <select
+                disabled={busy}
                 value={editDeptId}
                 onChange={(e) => loadDepartmentDetail(e.target.value)}
                 className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white text-sm"
@@ -228,12 +228,21 @@ export default function ManagementPanel({ departments = [], employees = [], role
                     className="mt-1 w-full border rounded-lg px-3 py-2 text-sm bg-white"
                   >
                     <option value="">Atanmamış</option>
+                    {editDeptDetail.manager_id != null &&
+                      !deptManagers.some((manager) => manager.id === editDeptDetail.manager_id) && (
+                        <option disabled value={editDeptDetail.manager_id}>Mevcut yönetici</option>
+                      )}
                     {deptManagers.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
                       </option>
                     ))}
                   </select>
+                  {deptManagers.length === 0 && editDeptDetail.manager_id == null && (
+                    <span className="block mt-1 text-gray-500">
+                      Bu departmanda yönetici rolüne sahip aktif çalışan yok.
+                    </span>
+                  )}
                 </label>
                 <button
                   disabled={busy}

@@ -12,15 +12,15 @@ def require_employee_visibility(actor: User, employee: User) -> None:
         raise HTTPException(status_code=403, detail="Bu personel kaydına erişim yetkiniz yok")
 
 
+def manages_own_department(db: Session, actor: User) -> bool:
+    return actor.has_role("DEPARTMENT_MANAGER") and db.query(Department.id).filter(
+        Department.id == actor.department_id,
+        Department.manager_id == actor.id,
+    ).first() is not None
+
+
 def manages_employee(db: Session, actor: User, employee: User) -> bool:
-    return (
-        actor.has_role("DEPARTMENT_MANAGER")
-        and actor.department_id == employee.department_id
-        and db.query(Department.id).filter(
-            Department.id == employee.department_id,
-            Department.manager_id == actor.id,
-        ).first() is not None
-    )
+    return actor.department_id == employee.department_id and manages_own_department(db, actor)
 
 
 def can_edit_salary(db: Session, actor: User, employee: User) -> bool:

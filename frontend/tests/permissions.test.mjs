@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { employeePermissions } from '../src/permissions.js';
+import { employeePermissions, effectiveRoles, managerCandidates } from '../src/permissions.js';
 
 const roles = (...names) => names.map((name) => ({ name }));
 const admin = { id: 1, roles: roles('EMPLOYEE', 'SYSTEM_ADMIN') };
@@ -42,4 +42,25 @@ test('Admin role removal allows entry of the required employee salary', () => {
 });
 test('Choosing admin role hides salary entry immediately', () => {
   assert.equal(employeePermissions(admin, employee, ['EMPLOYEE', 'SYSTEM_ADMIN']).canEditSalary, false);
+});
+
+test('Department selection includes eligible staff in both API and directory formats', () => {
+  const candidate = { ...manager, department: 'Engineering', department_id: 10, is_active: true };
+  const other = { ...candidate, id: 5, department_id: 20 };
+  const inactive = { ...candidate, id: 6, is_active: false };
+  const suspended = { ...manager, id: 7, status: 'SUSPENDED' };
+  const staff = [employee, candidate, other, inactive, suspended];
+  assert.deepEqual(managerCandidates(staff, 10), [candidate]);
+  assert.deepEqual(managerCandidates(staff, 20), [other]);
+  assert.deepEqual(managerCandidates([manager], 10), [manager]);
+  assert.deepEqual(managerCandidates(staff, null), []);
+});
+
+test('An unassigned manager is selectable without gaining team access', () => {
+  const candidate = { ...manager, department: { id: 10, manager_id: 8 } };
+  assert.deepEqual(managerCandidates([candidate], 10), [candidate]);
+  assert.deepEqual(effectiveRoles(candidate), ['EMPLOYEE']);
+  assert.deepEqual(effectiveRoles(manager), ['EMPLOYEE', 'DEPARTMENT_MANAGER']);
+  assert.deepEqual(effectiveRoles({ ...candidate, roles: roles('HR', 'DEPARTMENT_MANAGER') }), ['HR']);
+  assert.deepEqual(effectiveRoles(admin), ['EMPLOYEE', 'SYSTEM_ADMIN']);
 });

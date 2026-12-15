@@ -1,3 +1,4 @@
+import { effectiveRoles } from '../permissions';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   PolarAngleAxis,
@@ -28,7 +29,7 @@ export default function PerformanceManagement({
   onNotify,
   loading,
 }) {
-  const roles = currentUser.roles?.map((role) => role.name) || [];
+  const roles = effectiveRoles(currentUser);
   const isAdmin = roles.includes('SYSTEM_ADMIN');
   const isHR = roles.includes('HR');
   const isDeptManagerOnly = roles.includes('DEPARTMENT_MANAGER') && !isHR && !isAdmin;

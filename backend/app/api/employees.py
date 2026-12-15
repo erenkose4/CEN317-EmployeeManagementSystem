@@ -20,7 +20,12 @@ from app.models.department import Department
 from app.models.history import SalaryHistory
 from app.models.role import Role
 from app.models.user import User
-from app.permissions import require_employee_visibility, require_salary_editor
+from app.permissions import (
+    manages_employee,
+    manages_own_department,
+    require_employee_visibility,
+    require_salary_editor,
+)
 from app.ledger import set_ledger_operation
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
 from app.schemas.user import UserOut
@@ -67,11 +72,7 @@ def list_managed_department_employees(
         return list_employees(db, current_user)
     if not current_user.has_role("DEPARTMENT_MANAGER") or current_user.has_role("HR"):
         raise HTTPException(status_code=403, detail="Bu uç yalnızca departman yöneticileri içindir")
-    manages_department = db.query(Department.id).filter(
-        Department.id == current_user.department_id,
-        Department.manager_id == current_user.id,
-    ).first()
-    if manages_department is None:
+    if not manages_own_department(db, current_user):
         raise HTTPException(status_code=403, detail="Bu departmanın yöneticisi değilsiniz")
     return (
         db.query(User)
@@ -101,22 +102,10 @@ def get_employee(
     if employee is None:
         raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
     require_employee_visibility(current_user, employee)
-    if current_user.has_role("EMPLOYEE") and not current_user.has_role(
-        "HR", "SYSTEM_ADMIN", "DEPARTMENT_MANAGER"
-    ):
-        if current_user.id != employee.id:
-            raise HTTPException(
-                status_code=403,
-                detail="Sadece kendi profilinizi görüntüleyebilirsiniz",
-            )
-    elif current_user.has_role("DEPARTMENT_MANAGER") and not current_user.has_role(
-        "HR", "SYSTEM_ADMIN"
-    ):
-        if current_user.department_id != employee.department_id:
-            raise HTTPException(
-                status_code=403,
-                detail="Yalnızca kendi departmanınızdaki çalışanları görüntüleyebilirsiniz",
-            )
+    if current_user.id == employee.id or current_user.has_role("HR", "SYSTEM_ADMIN"):
+        return employee
+    if not manages_employee(db, current_user, employee):
+        raise HTTPException(status_code=403, detail="Bu personel kaydına erişim yetkiniz yok")
     return employee
 
 

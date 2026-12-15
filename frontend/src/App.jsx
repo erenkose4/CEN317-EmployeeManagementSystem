@@ -16,7 +16,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ToastContainer from './components/ToastContainer';
 import { clearToken, del, get, getToken, patch, post, setToken } from './api';
 import { leaveToday } from './leave';
-import { canRequestLeave } from './permissions';
+import { canRequestLeave, effectiveRoles } from './permissions';
 import { recordPercent } from './performance';
 
 const PERSONAL_PROFILE_ROLES = ['HR', 'DEPARTMENT_MANAGER'];
@@ -84,7 +84,7 @@ export default function App() {
     [dismissToast],
   );
 
-  const roles = currentUser?.roles?.map((role) => role.name) || [];
+  const roles = effectiveRoles(currentUser);
   const isAdmin = roles.includes('SYSTEM_ADMIN');
   const isHR = roles.includes('HR');
   const isHrAdmin = isHR || isAdmin;
@@ -122,7 +122,7 @@ export default function App() {
 
   const loadData = useCallback(
     async (user) => {
-      const userRoles = user.roles?.map((role) => role.name) || [];
+      const userRoles = effectiveRoles(user);
       const canSeeAll = userRoles.some((role) => ['HR', 'SYSTEM_ADMIN'].includes(role));
       const userIsAdmin = userRoles.includes('SYSTEM_ADMIN');
       const userIsDeptManager = userRoles.includes('DEPARTMENT_MANAGER') && !canSeeAll;

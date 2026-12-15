@@ -199,3 +199,41 @@ def test_admin_cannot_be_granted_leave(history_api):
         'employee_id': admin.id, 'grant_year': 2099, 'days': 14, 'reason': 'Annual grant',
     })
     assert response.status_code == 403
+
+
+def test_department_assignment_controls_list_and_detail_together(history_api):
+    client, actor, employee, manager, other_employee, outsider, hr, admin, db = history_api
+    department = manager.department
+    url = f'/departments/{department.id}'
+    department.manager_id = None
+    db.commit()
+
+    def assign(editor, candidate):
+        actor['user'] = editor
+        response = client.patch(url, json={
+            'expected_version': department.version,
+            'manager_id': candidate.id if candidate else None,
+        })
+        return response
+
+    def check_access(expected):
+        actor['user'] = manager
+        assert client.get(f'/employees/{manager.id}').status_code == 200
+        assert client.get('/employees/department').status_code == expected
+        assert client.get(f'/employees/{employee.id}').status_code == expected
+        assert client.get(f'/employees/{hr.id}').status_code == expected
+        assert client.get(f'/employees/{other_employee.id}').status_code == 403
+        assert client.get(f'/employees/{admin.id}').status_code == 403
+        summary = client.get('/dashboard/summary').json()
+        assert ('pending_approvals' in summary) == (expected == 200)
+
+    check_access(403)
+    assert assign(admin, outsider).status_code == 400
+    assert assign(hr, employee).status_code == 400
+    assert assign(admin, manager).status_code == 200
+    check_access(200)
+    assert assign(hr, None).status_code == 200
+    check_access(403)
+    for editor in (hr, admin):
+        actor['user'] = editor
+        assert client.get(f'/employees/{other_employee.id}').status_code == 200
