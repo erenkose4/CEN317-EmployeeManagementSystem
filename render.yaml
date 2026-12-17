@@ -5,12 +5,12 @@ services:
     name: cen317-ems-backend
     runtime: docker
     plan: free
-    region: frankfurt # veritabanıyla aynı bölge olmalı
+    region: ohio # veritabanıyla aynı bölge olmalı
     dockerContext: ./backend
     dockerfilePath: ./backend/Dockerfile
     healthCheckPath: /
     envVars:
-      # postgresql+psycopg2://ems_app:EMS_APP_DB_PASSWORD@VERITABANI_IC_HOST/ems
+      # postgresql+psycopg2://ems_app:EMS_APP_DB_PASSWORD@VERITABANI_IC_HOST/VERITABANI_ADI
       # (Önek "+psycopg2" olmalı; Render'ın verdiği "postgresql://" ile backend açılmaz.)
       - key: DATABASE_URL
         sync: false

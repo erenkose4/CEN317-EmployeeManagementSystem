@@ -18,7 +18,7 @@ die(){ echo "$*" >&2; exit 1; }
  die "RENDER_DATABASE_URL biçimi tanınmadı: postgresql://KULLANICI:PAROLA@HOST/VERITABANI olmalı."
 DB_USER="${BASH_REMATCH[2]}"; DB_PASSWORD="${BASH_REMATCH[3]}"; DB_HOST="${BASH_REMATCH[4]}"
 DB_PORT="${BASH_REMATCH[6]:-5432}"; DB_NAME="${BASH_REMATCH[7]}"
-[[ "$DB_NAME" == ems ]] || die "Veritabanı adı 'ems' olmalı (bulunan: $DB_NAME). Render'da Database adını ems verin."
+[[ "$DB_NAME" =~ ^[a-z][a-z0-9_]{0,62}$ ]] || die "Veritabanı adı geçersiz: $DB_NAME"
 [[ "$DB_HOST" == *.* ]] || die "Bu bir iç (Internal) adres gibi görünüyor; bilgisayarınızdan External Database URL ile bağlanın."
 
 owner_conn="host=$DB_HOST port=$DB_PORT dbname=$DB_NAME user=$DB_USER sslmode=require"
@@ -78,7 +78,7 @@ seed(){
   --mount "type=bind,source=$(host_path "$ROOT_DIR/scripts"),target=/repo/scripts,readonly" \
   --mount "type=bind,source=$(host_path "$ROOT_DIR/backend"),target=/repo/backend,readonly" \
   -e DATABASE_URL="postgresql+psycopg2://ems_app:$EMS_APP_DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME?sslmode=require" \
-  -e SECRET_KEY=seed-only-not-used-for-tokens \
+  -e SECRET_KEY=seed-only-not-used-for-tokens -e EMS_SEED_DATABASE="$DB_NAME" \
   ems-backend-local python /repo/scripts/seed_demo_users.py
 }
 

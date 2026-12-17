@@ -34,7 +34,8 @@ def main() -> None:
     db = SessionLocal()
     try:
         database_name = db.execute(text("SELECT current_database()")).scalar_one()
-        if database_name != "ems":
+        # Render may name the database e.g. ems_4qj0; render_database.sh passes that name explicitly.
+        if database_name != os.environ.get("EMS_SEED_DATABASE", "ems"):
             raise RuntimeError(f"Refusing to seed unexpected database: {database_name}")
 
         employee_count = db.query(User.id).count()

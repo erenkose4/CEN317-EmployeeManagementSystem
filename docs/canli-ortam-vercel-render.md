@@ -35,9 +35,9 @@ Render paneli → **New → Postgres**:
 | Alan | Değer |
 |---|---|
 | Name | `ems-db` |
-| Database | `ems` |
+| Database | `ems` (Render sona ek koyabilir, ör. `ems_4qj0`; sorun değil) |
 | User | `ems` |
-| Region | **Frankfurt** |
+| Region | Herhangi biri; backend `render.yaml` içindeki `region` ile **aynı** olmalı (şu an `ohio`) |
 | PostgreSQL Version | 16 |
 | Plan | Free |
 
