@@ -19,21 +19,7 @@ configure(){
    sed -n 's/^EMS_APP_DB_PASSWORD=//p')"
  fi
  export EMS_APP_DB_PASSWORD="${app_password:-${DB_PASSWORD:-ems_app_dev_password}}"
- docker exec -i -e EMS_APP_DB_PASSWORD "$CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$OWNER" -d "$target" <<'SQL'
-\getenv app_password EMS_APP_DB_PASSWORD
-SELECT 'CREATE ROLE ems_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
- WHERE NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='ems_runtime') \gexec
-SELECT format('CREATE ROLE ems_app LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L', :'app_password')
- WHERE NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='ems_app') \gexec
-DO $$ BEGIN
- IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN('ems_app','ems_runtime') AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
-  RAISE EXCEPTION 'Existing runtime role is privileged; manual review is required';
- END IF;
-END $$;
-GRANT ems_runtime TO ems_app;
-SELECT format('GRANT CONNECT ON DATABASE %I TO ems_runtime',current_database()) \gexec
-GRANT USAGE ON SCHEMA public TO ems_runtime;
-SQL
+ docker exec -i -e EMS_APP_DB_PASSWORD "$CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U "$OWNER" -d "$target" < "$ROOT_DIR/scripts/sql/configure-roles.sql"
  if [[ "$(owner_psql "$target" -Atc "select to_regclass('public.database_guard') is not null")" == "t" ]]; then
   owner_psql "$target" < "$ROOT_DIR/scripts/sql/runtime-grants.sql" >/dev/null
  fi

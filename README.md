@@ -49,6 +49,10 @@ Docker Desktop açık olmalı. Aşağıdaki komutları proje kök dizininde Powe
 
 Frontend ve backend aynı projeye bağlıdır; geliştirme sırasında Vite frontend'i, Docker ise PostgreSQL ve FastAPI backend'i çalıştırır. 8001 portu da kullanımdaysa `.env` içindeki `EMS_API_PORT` ile `VITE_API_TARGET` değerlerini aynı boş porta ayarlayın.
 
+## Canlı ortam
+
+- Vercel (frontend) + Render (backend ve PostgreSQL): [docs/canli-ortam-vercel-render.md](docs/canli-ortam-vercel-render.md)
+
 ## Demo hesapları
 
 Migration'lar ve backend başlatıldıktan sonra proje kökünde, backend Python bağımlılıkları kurulu bir ortamda çalıştırın:

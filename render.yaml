@@ -1,0 +1,22 @@
+# Render Blueprint: FastAPI backend (Docker).
+# PostgreSQL veritabanı Render panelinden ayrıca oluşturulur; adımlar: docs/canli-ortam-vercel-render.md
+services:
+  - type: web
+    name: cen317-ems-backend
+    runtime: docker
+    plan: free
+    region: frankfurt # veritabanıyla aynı bölge olmalı
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /
+    envVars:
+      # postgresql+psycopg2://ems_app:EMS_APP_DB_PASSWORD@VERITABANI_IC_HOST/ems
+      # (Önek "+psycopg2" olmalı; Render'ın verdiği "postgresql://" ile backend açılmaz.)
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
