@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import text
 
 from test_history import history_api  # noqa: F401 (shared fixture; sets test environment)
-from app.models import LeaveRequest, PerformanceRecord, Role, SalaryHistory, User
+from app.models import AuditEvent, Department, LeaveRequest, PerformanceRecord, Role, SalaryHistory, User
 
 
 def test_manager_can_change_only_managed_hr_salary(history_api):
@@ -237,3 +237,60 @@ def test_department_assignment_controls_list_and_detail_together(history_api):
     for editor in (hr, admin):
         actor['user'] = editor
         assert client.get(f'/employees/{other_employee.id}').status_code == 200
+
+
+def _new_manager_payload(department_id):
+    return {
+        'employee_number': 'NEWM01', 'email': 'new.manager@example.com', 'password': 'Initial123!',
+        'first_name': 'Nora', 'last_name': 'Manager', 'job_title': 'Team Lead',
+        'department_id': department_id, 'hire_date': '2020-01-01',
+        'role_names': ['DEPARTMENT_MANAGER'], 'salary': '5000.00',
+    }
+
+
+def test_new_manager_fills_vacant_department_manager_seat(history_api):
+    client, actor, _, _, other_employee, _, _, admin, db = history_api
+    department = other_employee.department
+    assert department.manager_id is None
+    actor['user'] = admin
+    response = client.post('/employees/', json=_new_manager_payload(department.id))
+    assert response.status_code == 201, response.text
+    created_id = response.json()['id']
+    assert response.json()['department']['manager_id'] == created_id
+    assert db.get(Department, department.id).manager_id == created_id
+    assert db.query(AuditEvent).filter_by(
+        category='DEPARTMENT', subject_id=department.id, description='Departman yöneticisi otomatik atandı',
+    ).count() == 1
+    actor['user'] = db.get(User, created_id)
+    assert client.get('/employees/department').status_code == 200
+
+
+def test_new_manager_does_not_replace_existing_department_manager(history_api):
+    client, actor, employee, manager, _, _, _, admin, db = history_api
+    actor['user'] = admin
+    response = client.post('/employees/', json=_new_manager_payload(employee.department_id))
+    assert response.status_code == 201, response.text
+    assert response.json()['department']['manager_id'] == manager.id
+    actor['user'] = db.get(User, response.json()['id'])
+    assert client.get('/employees/department').status_code == 403
+
+
+def test_granting_manager_role_fills_vacant_seat_but_unrelated_edits_do_not(history_api):
+    client, actor, _, _, other_employee, _, _, admin, db = history_api
+    department = other_employee.department
+    actor['user'] = admin
+    response = client.patch(f'/employees/{other_employee.id}', json={
+        'expected_version': other_employee.version, 'role_names': ['EMPLOYEE', 'DEPARTMENT_MANAGER'],
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()['department']['manager_id'] == other_employee.id
+
+    # Clearing the seat in department management is a deliberate decision that later edits keep.
+    assert client.patch(f'/departments/{department.id}', json={
+        'expected_version': department.version, 'manager_id': None,
+    }).status_code == 200
+    response = client.patch(f'/employees/{other_employee.id}', json={
+        'expected_version': other_employee.version, 'phone': '555 000 00 00',
+    })
+    assert response.status_code == 200, response.text
+    assert db.get(Department, department.id).manager_id is None

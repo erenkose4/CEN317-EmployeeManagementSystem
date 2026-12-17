@@ -333,16 +333,34 @@ export default function App() {
       decision === 'APPROVE' ? 'İzin talebi onaylandı.' : 'İzin talebi reddedildi.',
     );
 
+  // The API fills a vacant manager seat automatically; tell the user which way it went.
+  const notifyManagerAssignment = (saved) => {
+    if (!saved?.department || !saved.roles?.some((role) => role.name === 'DEPARTMENT_MANAGER')) return;
+    if (saved.department.manager_id === saved.id) {
+      pushToast(`${saved.full_name}, ${saved.department.name} departmanının yöneticisi olarak atandı.`);
+    } else {
+      pushToast(
+        `${saved.department.name} departmanının zaten bir yöneticisi var. ${saved.full_name} ekip yetkilerini ` +
+          'Yönetim → Departman Yönetimi\'nden atandığında alır.',
+      );
+    }
+  };
+
   const addEmployee = (body) =>
     perform(async () => {
-      await post('/employees/', body);
+      const saved = await post('/employees/', body);
       await loadData(currentUser);
+      notifyManagerAssignment(saved);
     }, 'Yeni personel kaydı oluşturuldu.');
 
   const updateEmployee = (id, payload) =>
     perform(async () => {
-      await patch(`/employees/${id}`, payload);
+      const previous = employeeRecords.find((employee) => employee.id === id);
+      const hadManagerRole = previous?.roles?.some((role) => role.name === 'DEPARTMENT_MANAGER');
+      const saved = await patch(`/employees/${id}`, payload);
       await refreshMeAndData();
+      const movedDepartment = payload.department_id !== undefined && payload.department_id !== previous?.department_id;
+      if (!hadManagerRole || movedDepartment) notifyManagerAssignment(saved);
     }, 'Personel bilgileri güncellendi.');
 
   const suspendEmployee = (id) =>

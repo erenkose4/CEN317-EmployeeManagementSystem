@@ -48,6 +48,37 @@ def validate_department(db: Session, department_id: int) -> Department:
     return department
 
 
+def assign_vacant_department_manager(db: Session, employee: User, actor: User) -> None:
+    """Make an active manager-role employee the manager of their department if it has none.
+
+    The role only makes someone eligible; team access follows the department assignment.
+    An existing manager is never replaced here; that stays a decision in department management.
+    """
+    if not employee.is_active or not employee.has_role("DEPARTMENT_MANAGER"):
+        return
+    if db.query(Department.id).filter(Department.manager_id == employee.id).first():
+        return
+    department = (
+        db.query(Department)
+        .filter(Department.id == employee.department_id)
+        .populate_existing()
+        .with_for_update()
+        .first()
+    )
+    if department is None or department.manager_id is not None:
+        return
+    department.manager_id = employee.id
+    db.flush()
+    record_audit_event(
+        db,
+        actor_id=actor.id,
+        category="DEPARTMENT",
+        action="UPDATED",
+        subject_id=department.id,
+        description="Departman yöneticisi otomatik atandı",
+    )
+
+
 @router.get("/", response_model=list[UserOut])
 def list_employees(
     db: Session = Depends(get_db),
@@ -178,7 +209,14 @@ def create_employee(
             subject_id=employee.id,
             description="Çalışan kaydı oluşturuldu",
         )
+        assign_vacant_department_manager(db, employee, current_user)
         db.commit()
+    except StaleDataError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Departman bilgileri eşzamanlı olarak değiştirildi; tekrar deneyin",
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -210,6 +248,8 @@ def update_employee(
         if set(updates) - {"expected_version", "salary", "salary_effective_date", "reason"}:
             raise HTTPException(status_code=403, detail="Yönetici yalnızca kendi departmanındaki İK maaşını değiştirebilir")
     next_roles = set(updates.get("role_names") or employee.role_names)
+    was_department_manager_role = employee.has_role("DEPARTMENT_MANAGER")
+    previous_department_id = employee.department_id
     was_admin = employee.has_role("SYSTEM_ADMIN")
     will_be_admin = "SYSTEM_ADMIN" in next_roles
     if will_be_admin and updates.get("salary") is not None:
@@ -364,6 +404,9 @@ def update_employee(
             subject_id=employee.id,
             description="Maaş değişikliği kaydedildi" if salary_change is not None else "Çalışan kaydı güncellendi",
         )
+        # Only a newly granted manager role or a department move fills a vacant manager seat.
+        if not was_department_manager_role or employee.department_id != previous_department_id:
+            assign_vacant_department_manager(db, employee, current_user)
         db.commit()
     except StaleDataError:
         db.rollback()

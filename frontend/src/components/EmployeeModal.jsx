@@ -136,6 +136,12 @@ export default function EmployeeModal({ isOpen, onClose, onAddEmployee, departme
               </select>
             </label>
           )}
+          {isAdmin && form.role === 'DEPARTMENT_MANAGER' && (
+            <p className="sm:col-span-2 text-xs text-gray-500">
+              Seçilen departmanın yöneticisi yoksa bu kişi otomatik olarak departman yöneticisi atanır.
+              Yöneticisi varsa mevcut yönetici değişmez.
+            </p>
+          )}
         </div>
 
         <label className="block text-sm font-medium text-gray-700">
