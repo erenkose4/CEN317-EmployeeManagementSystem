@@ -51,7 +51,7 @@ Frontend ve backend aynı projeye bağlıdır; geliştirme sırasında Vite fron
 
 ## Canlı ortam
 
-- Vercel (frontend) + Render (backend ve PostgreSQL): [docs/canli-ortam-vercel-render.md](docs/canli-ortam-vercel-render.md)
+- Render (frontend, backend ve PostgreSQL): [docs/canli-ortam-render.md](docs/canli-ortam-render.md)
 
 ## Demo hesapları
 

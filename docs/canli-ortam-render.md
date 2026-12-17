@@ -1,22 +1,22 @@
-# Canlı ortam: Vercel + Render
+# Canlı ortam: Render
 
 | Parça | Nerede | Dosya |
 |---|---|---|
-| Frontend (React) | Vercel | `frontend/vercel.json` |
-| Backend (FastAPI) | Render Web Service (Docker) | `render.yaml`, `backend/Dockerfile` |
+| Frontend (React) | Render Static Site (`cen317-ems`) | `render.yaml` |
+| Backend (FastAPI) | Render Web Service, Docker (`cen317-ems-backend`) | `render.yaml`, `backend/Dockerfile` |
 | PostgreSQL | Render Postgres | `scripts/render_database.sh` |
 
-Kullanıcı yalnızca Vercel adresini açar. Vercel, `/backend/...` isteklerini Render'daki backend'e iletir; bu yüzden CORS ayarı gerekmez.
+Kullanıcı yalnızca frontend adresini açar. Statik site, `/backend/...` isteklerini backend'e iletir (`render.yaml` içindeki `routes`); bu yüzden CORS ayarı gerekmez.
 
 ## Ücretsiz paketlerin sınırları
 
 - **Render Postgres (ücretsiz):** Oluşturulduktan **30 gün sonra** erişilemez olur, 14 gün içinde ücretli pakete geçilmezse **verilerle birlikte silinir**. En fazla 1 GB, Render tarafında yedek yok. Süre dolmadan yedek alıp yeni bir ücretsiz veritabanına taşıyabilirsiniz (aşağıda: *30 gün dolmadan*).
-- **Render Web Service (ücretsiz):** 15 dakika istek gelmezse uyur. Sonraki ilk istek yaklaşık 1 dakika sürer; o sırada giriş ekranı bekler.
+- **Render Web Service (ücretsiz):** Backend 15 dakika istek gelmezse uyur. Sonraki ilk istek yaklaşık 1 dakika sürer; o sırada giriş ekranı bekler. Statik site (frontend) uyumaz.
 - Koşullar değişebilir: [render.com/docs/free](https://render.com/docs/free)
 
 ## Gerekenler
 
-- GitHub, Render ve Vercel hesapları (Render ve Vercel'e "GitHub ile giriş" yapın)
+- GitHub ve Render hesapları (Render'a GitHub hesabını bağlayın)
 - Kendi bilgisayarınızda Docker Desktop (açık) ve Git Bash
 - Repo'nun GitHub'daki son hali bu dosyaları içermeli
 
@@ -67,9 +67,11 @@ bash scripts/render_database.sh check    # "DATABASE CHECK PASSED" görmelisiniz
 bash scripts/render_database.sh seed
 ```
 
-## 3. Render: backend
+## 3. Render: backend ve frontend
 
-Render paneli → **New → Blueprint** → GitHub reposunu seçin. Render `render.yaml` dosyasını okuyup `cen317-ems-backend` servisini gösterir ve `DATABASE_URL` değerini sorar.
+Render paneli → **New → Blueprint** → GitHub reposunu seçin (Blueprint Path boş kalır). Render `render.yaml` dosyasını okuyup iki servisi gösterir: `cen317-ems-backend` (backend) ve `cen317-ems` (frontend). Yalnızca backend için `DATABASE_URL` değerini sorar.
+
+Blueprint daha önce oluşturulduysa ve `render.yaml` değiştiyse Blueprint sayfasında **Manual sync** ile yeni servisleri oluşturun.
 
 `DATABASE_URL` değerini **Internal Database URL**'den şöyle oluşturun:
 
@@ -82,24 +84,15 @@ Girilecek değer:    postgresql+psycopg2://ems_app:UYGULAMA_PAROLASI@dpg-xxxxx-a
 
 `SECRET_KEY` Render tarafından otomatik üretilir. **Apply** deyin; ilk derleme birkaç dakika sürer.
 
-Bitince servis sayfasının üstünde adres görünür, ör. `https://cen317-ems-backend.onrender.com`. Tarayıcıda açınca `{"message":"Employee Management API aktif!"...}` görmelisiniz.
+Bitince her servisin sayfasının üstünde adresi görünür:
+- Backend, ör. `https://cen317-ems-backend.onrender.com`: açınca `{"message":"Employee Management API aktif!"...}` görmelisiniz.
+- Frontend, ör. `https://cen317-ems.onrender.com`: kullanıcıların açacağı site budur.
 
-> Adres `cen317-ems-backend.onrender.com` değilse (isim alınmışsa Render sonuna ek koyar), `frontend/vercel.json` içindeki adresi Render'ın verdiğiyle değiştirip GitHub'a gönderin.
-
-## 4. Vercel: frontend
-
-Vercel paneli → **Add New → Project** → GitHub reposunu seçin:
-
-| Alan | Değer |
-|---|---|
-| Root Directory | `frontend` |
-| Framework Preset | Vite (otomatik gelir) |
-
-**Deploy** deyin. Vercel'in verdiği adresi (ör. `https://cen317-ems.vercel.app`) açıp giriş yapın.
+> Backend adresi `cen317-ems-backend.onrender.com` değilse (isim alınmışsa Render sonuna ek koyar), `render.yaml` içindeki `routes` altında yer alan adresi Render'ın verdiğiyle değiştirip GitHub'a gönderin.
 
 ## Güncelleme
 
-GitHub'da `main` dalına gönderilen her değişiklikte Vercel ve Render kendiliğinden yeniden yayınlar. Yeni bir **migration** eklendiyse veritabanına ayrıca uygulayın:
+GitHub'da `main` dalına gönderilen her değişiklikte Render frontend'i ve backend'i kendiliğinden yeniden yayınlar. Yeni bir **migration** eklendiyse veritabanına ayrıca uygulayın:
 
 ```bash
 export RENDER_DATABASE_URL='EXTERNAL_DATABASE_URL_BURAYA'
@@ -134,4 +127,4 @@ Taşıma sırasında site birkaç dakika çalışmaz.
 - **Backend loglarında `password authentication failed for user "ems_app"`:** `DATABASE_URL` içindeki parola, `setup` çalıştırılırken kullanılan `EMS_APP_DB_PASSWORD` ile aynı olmalı.
 - **`setup` sırasında rol oluşturma hatası (`permission denied to create role`):** Render hesabınız rol oluşturmaya izin vermiyor demektir. Bu durumda geçici çözüm olarak `DATABASE_URL` için Internal Database URL'i (`ems` kullanıcısıyla, başına `+psycopg2` ekleyerek) kullanın; backend çalışır ama veritabanında tam yetkiyle bağlanır.
 - **Site açılıyor ama giriş "yükleniyor"da kalıyor:** Backend uykudan uyanıyordur; 1 dakika bekleyip tekrar deneyin. Sürerse Render'da servisin **Logs** sekmesine bakın.
-- **Sayfa yenileyince 404:** `frontend/vercel.json` dosyasının repoda olduğundan ve Vercel'de Root Directory'nin `frontend` olduğundan emin olun.
+- **Sayfa yenileyince 404 veya giriş yaparken 404:** Render'da frontend servisi → **Redirects/Rewrites** sekmesinde `render.yaml` içindeki iki kural (`/backend/*` ve `/*`) görünmeli; görünmüyorsa Blueprint sayfasında **Manual sync** yapın.

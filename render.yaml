@@ -1,5 +1,5 @@
-# Render Blueprint: FastAPI backend (Docker).
-# PostgreSQL veritabanı Render panelinden ayrıca oluşturulur; adımlar: docs/canli-ortam-vercel-render.md
+# Render Blueprint: FastAPI backend (Docker) + React frontend (static site).
+# PostgreSQL veritabanı Render panelinden ayrıca oluşturulur; adımlar: docs/canli-ortam-render.md
 services:
   - type: web
     name: cen317-ems-backend
@@ -20,3 +20,23 @@ services:
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "60"
+
+  - type: web
+    name: cen317-ems
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+    routes:
+      # Vite proxy'sinin geliştirmede yaptığı gibi /backend önekini kaldırıp backend'e iletir.
+      # Backend adresi değişirse burayı güncelleyin.
+      - type: rewrite
+        source: /backend/*
+        destination: https://cen317-ems-backend.onrender.com/*
+      # React Router: bilinmeyen yollar index.html'e düşer (mevcut dosyalar önceliklidir).
+      - type: rewrite
+        source: /*
+        destination: /index.html

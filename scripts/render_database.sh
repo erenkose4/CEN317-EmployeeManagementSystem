@@ -3,7 +3,7 @@
 # Gerekli ortam değişkenleri:
 #   RENDER_DATABASE_URL  Render panelindeki "External Database URL" (sahip hesabı: ems)
 #   EMS_APP_DB_PASSWORD  backend'in kullanacağı ems_app hesabının parolası (yalnızca harf/rakam)
-# Ayrıntılar: docs/canli-ortam-vercel-render.md
+# Ayrıntılar: docs/canli-ortam-render.md
 set -euo pipefail
 umask 077
 export MSYS_NO_PATHCONV=1 # Git Bash'in /flyway/sql gibi konteyner yollarını değiştirmesini engeller
@@ -40,7 +40,7 @@ migrate(){
 configure(){
  require_app_password
  owner_psql < "$ROOT_DIR/scripts/sql/configure-roles.sql" ||
-  die "Roller oluşturulamadı. Render hesabının rol oluşturma yetkisi yoksa docs/canli-ortam-vercel-render.md içindeki 'Sorun giderme' bölümüne bakın."
+  die "Roller oluşturulamadı. Render hesabının rol oluşturma yetkisi yoksa docs/canli-ortam-render.md içindeki 'Sorun giderme' bölümüne bakın."
  owner_psql < "$ROOT_DIR/scripts/sql/runtime-grants.sql" >/dev/null
  docker run --rm -e PGPASSWORD="$EMS_APP_DB_PASSWORD" "$PG_IMAGE" \
   psql -X -w -Atc 'select current_user' "host=$DB_HOST port=$DB_PORT dbname=$DB_NAME user=ems_app sslmode=require" >/dev/null ||
